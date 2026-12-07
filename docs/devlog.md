@@ -338,3 +338,24 @@ Right after submission, AMO's public API still returned 401 for the slug, becaus
 
 - Wait for the signing email.
 - Once the add-on is live, install it from AMO and remove the temporary copy. Then replace the "not on Firefox Add-ons yet" line in the README with the link, and mark the listing live in `CLAUDE.md`.
+
+## 2026-12-07 — Claude reviews pull requests
+
+**Why.** Colleagues should be able to open a pull request and merge it on Claude's review alone, so the user only looks when the review fails or a pull request touches the files that matter most.
+
+**Found.** Claude's managed Code Review and the Claude Approvals check only run for Claude organizations on Team or Enterprise plans. The user chose their personal Claude Max subscription instead, so the review runs through the Claude Code GitHub Action (`anthropics/claude-code-action@v1`), authenticated with a `claude setup-token` token. Runs count against that subscription's usage limits. At the time, `qin-yu` was the only account with write access, and `main` had no branch protection or ruleset.
+
+**Done.**
+
+- `.github/workflows/claude-review.yml` runs on `pull_request_target`, so it always runs main's copy of itself and a pull request cannot change its own review. Its job uses the `claude-review` environment, whose `CLAUDE_CODE_OAUTH_TOKEN` secret only `main` may use, so a branch's own workflows cannot read the token. The environment names `qin-yu` as required reviewer, so each run, one per push, waits until the user approves it: the user decides what spends their Max usage, without reading the code. The pull request is checked out to `pr-head/` and only read: Claude gets `Read`, `Glob`, `Grep` and the inline-comment tool, with `--permission-mode default` so that list is strict. It posts inline comments and returns `{verdict, summary}` through `--json-schema`. The `claude-review` check passes only on `"pass"`, so no result, a skipped review or a fork pull request turns it red.
+- `REVIEW.md` turns the Constraints in `CLAUDE.md` into what a review must flag (Trello REST API, Everhour's DOM, JWT handling, unprompted writes, the `applyReportedTime` mirror, JSON-string event details, new permissions or a changed gecko ID, dependencies, single-browser code, real data in public files) and what it should also check (privacy and store-listing text, tests for `src/lib/`). The review reads main's copy.
+- `.github/CODEOWNERS` makes `qin-yu` the owner of `.github/`, `REVIEW.md`, `CLAUDE.md`, `manifest.json`, `scripts/` and `src/content/everhour-hook.js`. With "Require review from Code Owners", a pull request that touches them needs the user's approval even when the review passes.
+
+**Open.**
+
+- Create the `claude-review` environment, limited to `main`, with `qin-yu` as required reviewer, and put the user's personal `claude setup-token` token in it as `CLAUDE_CODE_OAUTH_TOKEN`.
+- Merge this to `main`. The workflow only runs once main has it.
+- Add the colleagues as collaborators.
+- Add a ruleset on `main`: require a pull request (0 approvals, review from Code Owners), require the `claude-review` check, block force pushes and deletion, with the repository admin role allowed to bypass so the user can still push straight to `main`.
+- Open a test pull request and check that a pass, a fail and a code-owner file all behave as expected. Check too that Code Owners review is enforced with 0 required approvals.
+- A collaborator could still try to talk the review into a pass with text in the pull request. Collaborators are trusted: the gate is there to catch mistakes, not attackers.
