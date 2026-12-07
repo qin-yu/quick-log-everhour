@@ -336,6 +336,7 @@ async function logSuggestions(busy, label) {
   const shown = patternModel(monday);
   if (!scope(shown)?.canConfirm) return;
   confirming = busy;
+  clearTimeout(reloadTimer); // the reload below replaces any that was waiting
   renderPattern();
   const fresh = (await load({ quiet: true })) ? patternModel(monday) : null;
   if (!fresh || !scope(fresh)?.canConfirm || !same(entriesOf(fresh), entriesOf(shown))) {
@@ -862,6 +863,9 @@ $('target').addEventListener('change', () => {
 chrome.runtime.onMessage.addListener((msg, sender) => {
   if (sender.tab?.id !== state.tabId) return;
   if (msg?.type === 'time-changed') {
+    // Confirm and Undo write one entry after another and reload once when done; a reload per entry would
+    // fetch the board's whole time history each time.
+    if (confirming || travelling) return;
     if (msg.method === 'POST' && msg.id) state.freshId = Number(msg.id);
     scheduleReload(400);
   } else if (msg?.type === 'everhour-ready') {
