@@ -218,7 +218,7 @@ const patternMonday = () => state.patternMonday ?? gapWeek();
 // Suggested entries per day come from the same weekday in the weeks before (suggestDay), plus any card the user
 // added from the day's dropdown. The user's changes live in state.plan, keyed `${date}|${cardId}`:
 // {text, comment} as edited, {added: true, ...} for a card picked from the dropdown, {removed: true} for a removed one.
-// Only Confirm All writes to Everhour.
+// Only Confirm and Confirm All write to Everhour.
 const SUGGEST_WEEKS = 3; // default for "Pull from last [X] weeks"; the panel always opens on it
 const planKey = (date, cardId) => `${date}|${cardId}`;
 // Merge into a suggestion's plan entry, so editing its time keeps its comment and the other way round.
