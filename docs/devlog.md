@@ -386,3 +386,19 @@ Right after submission, AMO's public API still returned 401 for the slug, becaus
 
 - Store the token: `gh secret set CLAUDE_CODE_OAUTH_TOKEN --env claude-review --repo qin-yu/quick-log-everhour`.
 - Try it on a test pull request, ideally one from a fork: the run starts on `/claude-review`, inline comments and the verdict comment appear, and nothing else from the pull request runs.
+
+## 2026-12-07 — Write access for a colleague, and the first review
+
+**Why.** The user did add a colleague as a collaborator with write access, which the section above ruled out, and the colleague opened PR #1 (Suggested Weekly Logs). With no ruleset, write access let them push to `main` or merge without the user, and because the `claude-review` environment lets `main` use the token, a workflow pushed to `main` could have read the user's Claude Max token.
+
+**Changed.** A new ruleset, `main`, on the default branch: changes go through a pull request with 1 approval, an approval is dismissed when new commits are pushed, and force pushes and deletion are blocked. Repository admins bypass it, so the user can still push to `main` directly. An author cannot approve their own pull request, so a colleague's change reaches `main`, and with it the token, only once the user approves. GitHub turned on `require_extra_approval_for_unattributed_changes` by default.
+
+**Found.**
+
+- The token is stored, and the first run, on PR #1, took about 80 s from the `/claude-review` comment to the verdict. The environment's `main`-only policy lets an `issue_comment` run in: the run showed "waiting" for a few seconds, with no reviewer involved, and then started.
+- Claude posted two inline comments and the verdict "Look carefully before merging". The description is empty, the pull request widens the write constraint in `CLAUDE.md` to cover Confirm / Confirm All, it changes `dev/`, and Confirm All writes up to a week of guessed entries without re-reading the week first, so a record logged elsewhere in the meantime can push a day past 7 h. Both inline points hold against the diff. Each write still goes through the hook's `addTime` op and its ownership check.
+- PR #1 conflicts with `main` in `docs/devlog.md`, where both sides appended a section; keeping both resolves it.
+
+**Open.**
+
+- A pull request from a fork is still untested.
