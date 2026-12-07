@@ -15,6 +15,17 @@ This is a browser extension (Manifest V3, Chrome and Firefox) that is public in 
 - **Both browsers.** Code that works in only one of them, such as `chrome.sidePanel` used without the Firefox `sidebarAction` path, or a `chrome.*` call that relies on callbacks instead of promises.
 - **Real data.** Real card names, member names, board links or IDs in `dev/mock-chrome.js`, `store/`, `tests/` or the docs. The store listing and the repo are public.
 
+## From outside contributors
+
+Pull requests can come from strangers, and a merged change reaches every user at the next store release. Flag these even when they look harmless, so the maintainer reads them line by line:
+
+- **New destinations.** Any `fetch`, XHR, WebSocket, `sendBeacon`, image or script URL, or `postMessage` target that is not `app.everhour.com` or Trello's own Power-Up calls. Data in this extension includes the user's Everhour records, card names and JWTs.
+- **Code that hides what it does.** Minified or encoded strings, `eval`, `new Function`, `setTimeout` with a string, dynamic `import()` from a URL, remote scripts, or logic that only runs on some dates, hosts or users.
+- **Extension surface.** Changes to `content_security_policy`, `web_accessible_resources`, `externally_connectable`, content-script `matches` or `world`, or the background script's listeners.
+- **Code that runs on the maintainer's machine.** Changes to `scripts/`, `tests/`, `dev/`, `icons/build.py`, `package.json` scripts or `.github/`. `npm test` and `npm run package` run them, so they deserve the same care as the extension itself.
+- **Binary or generated files.** New or changed PNGs, zips or other binaries, and anything under `dist/`, which is not tracked and should not appear.
+- **Scope.** Changes the description doesn't mention, or a small fix that also touches unrelated files.
+
 ## Also check
 
 - If the change alters what data the extension reads, stores or sends, `PRIVACY.md` and `docs/store-listing.md` (permission justifications, data-use answers) must change with it.
