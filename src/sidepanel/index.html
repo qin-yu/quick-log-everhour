@@ -7,15 +7,30 @@
   <link rel="stylesheet" href="panel.css">
 </head>
 <body>
-  <header class="bar">
-    <button id="prev" class="icon" title="Previous week" aria-label="Previous week">‹</button>
-    <div id="week-label" class="week-label">…</div>
-    <button id="next" class="icon" title="Next week" aria-label="Next week">›</button>
-    <button id="this-week" title="Go to this week">This week</button>
-    <button id="refresh" class="icon" title="Reload from Everhour" aria-label="Reload from Everhour">⟳</button>
-  </header>
+  <div class="top">
+    <nav class="tabs" role="tablist" aria-label="Views">
+      <button id="tab-log" class="tab" role="tab" aria-controls="view-log" aria-selected="true">Edit Log</button>
+      <button id="tab-pattern" class="tab" role="tab" aria-controls="view-pattern" aria-selected="false" tabindex="-1">Pattern Repeater</button>
+    </nav>
+    <header class="bar" data-view="log">
+      <button id="prev" class="icon" title="Previous week" aria-label="Previous week">‹</button>
+      <div id="week-label" class="week-label">…</div>
+      <button id="next" class="icon" title="Next week" aria-label="Next week">›</button>
+      <button id="this-week" title="Go to this week">This week</button>
+      <button id="refresh" class="icon" title="Reload from Everhour" aria-label="Reload from Everhour">⟳</button>
+    </header>
+    <header class="bar" data-view="pattern" hidden>
+      <button id="p-prev" class="icon" title="Previous week" aria-label="Previous week">‹</button>
+      <div id="p-week-label" class="week-label">…</div>
+      <button id="p-next" class="icon" title="Next week" aria-label="Next week">›</button>
+      <button id="p-gap" title="Go to the week after the last full week">First gap</button>
+      <button id="p-refresh" class="icon" title="Reload from Everhour" aria-label="Reload from Everhour">⟳</button>
+    </header>
+  </div>
 
   <div id="status" class="status" role="status" hidden></div>
+
+  <div id="view-log" class="view" role="tabpanel" aria-labelledby="tab-log">
 
   <main>
     <form id="add" class="add" aria-label="Log time" autocomplete="off" hidden>
@@ -40,6 +55,11 @@
     <span id="who" class="muted"></span>
     <label class="target">Target <input id="target" type="number" min="1" max="80" step="0.5" inputmode="decimal"> h/week</label>
   </footer>
+  </div>
+
+  <div id="view-pattern" class="view" role="tabpanel" aria-labelledby="tab-pattern" hidden>
+    <section id="pattern" class="pattern" aria-label="Earliest short week"></section>
+  </div>
 
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 

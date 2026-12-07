@@ -1,9 +1,10 @@
 import {
-  WEEKDAYS, addDays, formatDuration, formatHours, parseDuration, parseYMD, shortDate, sortRecent, todayYMD,
-  weekLabel, weekMatrix, weekStart,
+  WEEKDAYS, WEEKDAYS_LONG, addDays, formatDuration, formatHours, parseDuration, parseYMD, shortDate,
+  sortRecent, todayYMD, weekAfterLastFull, weekByDay, weekDays, weekLabel, weekMatrix, weekStart,
 } from '../lib/time.js';
 import { cardChoices, editPatches, enteredAt, myRecords, normaliseRecord } from '../lib/everhour.js';
 import { History, makeStep } from '../lib/history.js';
+import { roundQuarter, suggestDay } from '../lib/pattern.js';
 
 const RECENT_PAGE = 15;
 const MAX_ENTRY = 24 * 3600;
@@ -20,6 +21,9 @@ const state = {
   cards: new Map(), // cardId -> {name, url, closed}
   mine: [], // my normalised records on this board
   monday: weekStart(todayYMD()),
+  patternMonday: null, // Pattern Repeater's week; null follows the week after the last full one
+  suggestWeeks: 3, // weeks suggestDay looks back; see SUGGEST_WEEKS
+  plan: new Map(), // Pattern Repeater's changes to suggestions: `${date}|${cardId}` -> {text} | {removed: true}
   target: 35,
   recentShown: RECENT_PAGE,
   freshId: null, // id to flash once in the recent list
@@ -134,6 +138,9 @@ async function bindActiveTab() {
     state.tabId = tabId;
     state.ctx = null;
     state.editing = null;
+    state.patternMonday = null;
+    state.plan.clear();
+    expandedChips.clear();
     history.clear();
   }
   if (tabId == null) {
@@ -151,7 +158,7 @@ async function load({ quiet = false } = {}) {
   const seq = ++state.loadSeq;
   if (!(await bindActiveTab())) return;
   if (!quiet) setStatus('Loading from Everhour…');
-  $('refresh').disabled = true;
+  $('refresh').disabled = $('p-refresh').disabled = true;
   try {
     const [ctx, cards, records] = await Promise.all([
       state.ctx ? Promise.resolve(state.ctx) : op('context'),
@@ -168,7 +175,7 @@ async function load({ quiet = false } = {}) {
     if (seq !== state.loadSeq) return;
     setStatus(String(err.message ?? err), 'error');
   } finally {
-    if (seq === state.loadSeq) $('refresh').disabled = false;
+    if (seq === state.loadSeq) $('refresh').disabled = $('p-refresh').disabled = false;
   }
   render();
 }
@@ -195,6 +202,323 @@ function render() {
   renderAdd();
   renderWeek();
   renderRecent();
+  renderPattern();
+}
+
+// ---------------------------------------------------------------- pattern repeater
+// Opens on the week after the last full one and follows it as weeks fill, until the user picks another week.
+const gapWeek = () => weekAfterLastFull(state.mine, { today: todayYMD(), targetSeconds: state.target * 3600 });
+const patternMonday = () => state.patternMonday ?? gapWeek();
+
+// Suggested entries per day come from the same weekday in the weeks before (suggestDay), plus any card the user
+// added from the day's dropdown. The user's changes live in state.plan, keyed `${date}|${cardId}`:
+// {text, comment} as edited, {added: true, ...} for a card picked from the dropdown, {removed: true} for a removed one.
+// Only Confirm All writes to Everhour.
+const SUGGEST_WEEKS = 3; // default for "Pull from last [X] weeks"; the panel always opens on it
+const planKey = (date, cardId) => `${date}|${cardId}`;
+// Merge into a suggestion's plan entry, so editing its time keeps its comment and the other way round.
+const setPlan = (key, patch) => {
+  const { removed, ...prev } = state.plan.get(key) ?? {};
+  state.plan.set(key, { ...prev, ...patch });
+};
+const expandedChips = new Set(); // plan keys of suggestions whose comment field is open
+
+// Open cards this member has ever logged time on, by name: the dropdown's choices.
+function myProjects() {
+  const ids = new Set(state.mine.map((r) => r.cardId));
+  return [...ids].filter((id) => isOpenCard(id)).sort((a, b) => cardName(a).localeCompare(cardName(b)));
+}
+
+function patternModel(monday) {
+  const day = fullDay(); // 7h of a 35h week: a day already holding that gets no suggestions
+  const days = weekByDay(state.mine, monday).map((d) => {
+    const logged = new Set(d.items.map((it) => it.cardId));
+    const full = d.total >= day;
+    const base = full ? [] : suggestDay(state.mine, d.date, state.suggestWeeks).filter((s) => isOpenCard(s.cardId)); // archived cards can't take time
+    const baseIds = new Set(base.map((s) => s.cardId));
+    const added = [...state.plan]
+      .filter(([k, p]) => p.added && k.startsWith(`${d.date}|`))
+      .map(([k]) => k.slice(d.date.length + 1))
+      .filter((cardId) => !baseIds.has(cardId) && !logged.has(cardId))
+      .map((cardId) => ({ cardId, seconds: 0, days: 0, added: true }));
+    const suggestions = [...base, ...added]
+      .filter((s) => !state.plan.get(planKey(d.date, s.cardId))?.removed)
+      .map((s) => {
+        const text = state.plan.get(planKey(d.date, s.cardId))?.text ?? (formatHours(s.seconds) || '0');
+        const parsed = /^\s*0*(\.0*)?\s*h?\s*$/i.test(text) ? 0 : parseDuration(text); // '0' and '' are a valid 0h
+        const valid = parsed !== null && parsed <= MAX_ENTRY;
+        const planned = valid ? roundQuarter(parsed) : 0; // times go in quarter hours
+        const comment = state.plan.get(planKey(d.date, s.cardId))?.comment ?? '';
+        return { ...s, text, comment, valid, planned };
+      });
+    const planned = suggestions.reduce((sum, s) => sum + s.planned, 0);
+    // Confirm logs a day's suggestions only when they bring it to exactly a full day and every time is readable.
+    const canConfirm = !full && d.total + planned === day && planned > 0 && suggestions.every((s) => s.valid);
+    return { ...d, full, suggestions, planned, sum: d.total + planned, canConfirm };
+  });
+  const logged = days.reduce((s, d) => s + d.total, 0);
+  const planned = days.reduce((s, d) => s + d.planned, 0);
+  // Confirm All logs the whole week's suggestions when logged plus suggested is exactly the weekly target;
+  // single days needn't be full days.
+  const canConfirm = logged + planned === state.target * 3600 && planned > 0 && days.every((d) => d.suggestions.every((x) => x.valid));
+  return { days, logged, planned, sum: logged + planned, canConfirm };
+}
+
+// Rebuilding the list would take the caret out of a time being typed, so a refresh waits until focus leaves it.
+let patternRenderPending = false;
+const typingInPattern = () => document.activeElement?.matches?.('#pattern input');
+$('pattern').addEventListener('focusout', () => setTimeout(() => {
+  if (patternRenderPending && !typingInPattern()) renderPattern();
+}, 0));
+
+function patternTotals(model) {
+  // Same wording as Edit Log's week line for what is really logged, then the suggestions beside it.
+  const targetSeconds = state.target * 3600;
+  const left = targetSeconds - model.logged;
+  $('p-logged').textContent = `${formatHours(model.logged) || '0'}h`;
+  $('p-of').textContent = `of ${state.target}h`;
+  $('p-left').textContent = left > 0 ? `· ${formatDuration(left)} to go` : left < 0 ? `· ${formatDuration(-left)} over` : '· done';
+  $('p-suggested').textContent = `${formatHours(model.planned) || '0'}h`;
+  // the meter shows logged time only, like Edit Log's
+  const pct = targetSeconds ? Math.min(100, (model.logged / targetSeconds) * 100) : 0;
+  $('p-meter').className = `meter ${left === 0 ? 'full' : left < 0 ? 'over' : ''}`;
+  $('p-meter').firstChild.style.width = `${pct}%`;
+  const all = $('p-confirm-week');
+  if (all) {
+    all.disabled = !model.canConfirm || confirming !== null;
+    all.title = model.canConfirm ? 'Log every suggestion in this week in Everhour'
+      : `The week must add up to exactly ${formatDuration(targetSeconds)} to confirm (now ${formatDuration(model.sum)})`;
+  }
+  for (const d of model.days) {
+    const el = document.getElementById(`p-day-${d.date}`);
+    if (el) el.textContent = d.sum ? formatDuration(d.sum) : '';
+    const btn = document.getElementById(`p-confirm-${d.date}`);
+    if (btn) {
+      btn.disabled = !d.canConfirm || confirming !== null;
+      btn.title = d.canConfirm ? `Log these entries in Everhour for ${shortDate(d.date)}`
+        : `The day must add up to exactly ${formatDuration(fullDay())} to confirm (now ${formatDuration(d.sum)})`;
+    }
+  }
+}
+
+// ---- Confirm (one day) and Confirm All (the week): log suggestions in Everhour, then reload so they show as logged
+const fullDay = () => (state.target * 3600) / 5;
+let confirming = null; // the date, or 'week', being logged, so a refresh meanwhile keeps the buttons busy
+
+// Logs each suggestion above 0h of `days`, one after another, as its own undo step. Stops at the first failure;
+// what went through stays logged and the rest stay as suggestions.
+async function logSuggestions(days, label, busy) {
+  if (confirming) return;
+  confirming = busy;
+  renderPattern();
+  const entries = days.flatMap((d) => d.suggestions.filter((s) => s.planned > 0).map((s) => ({ ...s, date: d.date })));
+  const seconds = entries.reduce((sum, s) => sum + s.planned, 0);
+  let done = 0;
+  try {
+    for (const s of entries) {
+      const comment = s.comment.trim();
+      const rec = await op('addTime', { cardId: s.cardId, date: s.date, time: s.planned, comment });
+      done++;
+      state.plan.delete(planKey(s.date, s.cardId));
+      const id = Number(rec?.id) || null;
+      const logged = { date: s.date, comment, seconds: s.planned };
+      if (id) history.push(makeStep(id, { ...logged, seconds: 0 }, logged, { noun: 'log', what: `${cardName(s.cardId)}, ${shortDate(s.date)}` }));
+    }
+    const dates = new Set(days.map((d) => d.date));
+    for (const k of [...state.plan.keys()]) if (dates.has(k.slice(0, 10))) state.plan.delete(k);
+    for (const k of [...expandedChips]) if (dates.has(k.slice(0, 10))) expandedChips.delete(k);
+    toast(`Logged ${formatDuration(seconds)} ${label} (${done} ${done === 1 ? 'entry' : 'entries'}).`);
+  } catch (err) {
+    toast(`Logged ${done} of ${entries.length} ${label}, then failed: ${err.message ?? err}`, { kind: 'error', sticky: true });
+  } finally {
+    confirming = null;
+  }
+  await load({ quiet: true });
+}
+
+function confirmDay(date) {
+  const d = patternModel(patternMonday()).days.find((x) => x.date === date);
+  if (d?.canConfirm) return logSuggestions([d], `on ${shortDate(date)}`, date);
+}
+
+function confirmWeek() {
+  const monday = patternMonday();
+  const model = patternModel(monday);
+  if (model.canConfirm) return logSuggestions(model.days, `for ${weekLabel(monday, Number(todayYMD().slice(0, 4)))}`, 'week');
+}
+
+function renderPattern() {
+  const root = $('pattern');
+  const ready = state.tabId != null && !!state.ctx;
+  const today = todayYMD();
+  const monday = patternMonday();
+  const gap = ready ? gapWeek() : null;
+  $('p-week-label').textContent = weekLabel(monday, Number(today.slice(0, 4)));
+  $('p-week-label').title = weekLabel(monday);
+  $('p-gap').disabled = !ready || monday === gap;
+  if (typingInPattern()) { patternRenderPending = true; return; }
+  patternRenderPending = false;
+  if (!ready) {
+    root.replaceChildren(h('p', { class: 'empty placeholder' }, 'Open a Trello board that uses Everhour to see your weeks.'));
+    return;
+  }
+  const model = patternModel(monday);
+  const shown = model.days.filter((d, i) => i < 5 || d.total > 0 || d.suggestions.length); // weekends only when they hold something
+  const weekday = (date) => WEEKDAYS_LONG[(parseYMD(date).getUTCDay() + 6) % 7];
+
+  const chip = (d, s) => {
+    const key = planKey(d.date, s.cardId);
+    const input = h('input', {
+      class: `chip-time${s.valid ? '' : ' invalid'}`, value: s.text, inputmode: 'decimal', size: '4',
+      'aria-label': `Hours for ${cardName(s.cardId)} on ${shortDate(d.date)}`, title: 'Hours, in quarter hours: 1.5, 1:30, 90m or 1h 30m',
+      'data-key': key,
+      onInput: (e) => {
+        setPlan(key, { added: s.added || undefined, text: e.target.value });
+        const m = patternModel(monday);
+        e.target.classList.toggle('invalid', !m.days.find((x) => x.date === d.date).suggestions.find((x) => x.cardId === s.cardId).valid);
+        patternTotals(m);
+      },
+      // leaving the field shows the time as it will be logged: rounded to the quarter hour
+      onChange: (e) => {
+        const now = patternModel(monday).days.find((x) => x.date === d.date).suggestions.find((x) => x.cardId === s.cardId);
+        if (!now?.valid) return;
+        e.target.value = formatHours(now.planned) || '0';
+        setPlan(key, { added: s.added || undefined, text: e.target.value });
+      },
+    });
+    const open = expandedChips.has(key);
+    const toggle = () => {
+      if (open) expandedChips.delete(key); else expandedChips.add(key);
+      renderPattern();
+      if (!open) document.querySelector(`#pattern input[data-comment-key="${CSS.escape(key)}"]`)?.focus();
+    };
+    const title = s.added ? 'Added by you' : `On ${s.days} of the last ${state.suggestWeeks} ${weekday(d.date)}s; median ${formatDuration(s.seconds)}`;
+    const comment = s.comment.trim();
+    return h('li', {
+      class: `chip suggestion${open ? ' expanded' : ''}`, title: `${title}. Click to ${open ? 'close' : 'add a comment'}.`,
+      // clicking the chip itself, not its time, comment or buttons, opens and closes the comment
+      onClick: (e) => { if (!e.target.closest('input, button')) toggle(); },
+    },
+    h('span', { class: 'name' }, cardName(s.cardId)),
+    input, h('span', { class: 'muted unit' }, 'h'),
+    // a chevron hints that the chip opens; once it holds a comment, the comment icon takes its place
+    comment && !open
+      ? h('span', { class: 'comment-icon', title: `Comment: ${comment}`, 'aria-label': `Comment: ${comment}` }, '💬')
+      : h('span', { class: 'chevron', 'aria-hidden': 'true' }, open ? '▴' : '▾'),
+    h('button', {
+      class: 'link remove', title: 'Remove', 'aria-label': `Remove ${cardName(s.cardId)} from ${shortDate(d.date)}`,
+      onClick: () => { state.plan.set(key, { removed: true }); expandedChips.delete(key); renderPattern(); },
+    }, '✕'),
+    open ? h('input', {
+      class: 'chip-comment', value: s.comment, maxlength: '2000', placeholder: 'Comment (optional)',
+      'aria-label': `Comment for ${cardName(s.cardId)} on ${shortDate(d.date)}`, 'data-comment-key': key,
+      onInput: (e) => setPlan(key, { added: s.added || undefined, comment: e.target.value }),
+      onKeydown: (e) => { if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); toggle(); } },
+    }) : null);
+  };
+
+  root.replaceChildren(
+    h('div', { class: 'pattern-head' },
+      pullControl(),
+      h('div', { class: 'total-line' },
+        h('span', { class: 'big', id: 'p-logged' }), h('span', { class: 'muted', id: 'p-of' }), h('span', { class: 'muted', id: 'p-left' }),
+        h('span', { class: 'suggested-total' },
+          h('span', { class: 'big suggested', id: 'p-suggested' }), h('span', { class: 'muted' }, 'suggested'))),
+      h('div', { class: 'meter', id: 'p-meter' }, h('div'))),
+    h('ol', { class: 'pattern-days' }, shown.map((d) =>
+      h('li', { class: d.date === today ? 'today' : null },
+        h('div', { class: 'day-head' },
+          h('span', { class: 'day-name' }, weekday(d.date)),
+          h('span', { class: 'day-date' }, shortDate(d.date).split(' ').slice(1).join(' ')),
+          h('span', { class: 'day-total', id: `p-day-${d.date}` })),
+        h('ul', { class: 'chips' },
+          d.items.map((it) => h('li', {
+            class: 'chip locked',
+            // one line per entry comment, the same wording as a suggestion's 💬
+            title: it.comments.length ? it.comments.map((c) => `Comment: ${c}`).join('\n') : 'Logged in Everhour, no comment',
+          },
+            h('span', { class: 'name' }, cardName(it.cardId)),
+            h('span', { class: 'chip-time' }, `${formatHours(it.seconds)}h`),
+            h('span', { class: 'lock', 'aria-label': 'Logged' }, '🔒'))),
+          d.suggestions.map((s) => chip(d, s)),
+          addChip(d)),
+        d.full ? null : h('div', { class: 'confirm-row' },
+          h('button', {
+            id: `p-confirm-${d.date}`, class: 'primary confirm-all',
+            onClick: () => confirmDay(d.date),
+          }, confirming === d.date ? 'Logging…' : 'Confirm'))))),
+    h('div', { class: 'confirm-row confirm-week' },
+      h('button', { id: 'p-confirm-week', class: 'primary confirm-all', onClick: confirmWeek },
+        confirming === 'week' ? 'Logging…' : 'Confirm All')),
+  );
+  patternTotals(model);
+}
+
+// "Pull from last [X] weeks [⟳]": how many weeks back suggestDay looks. Pressing the button (or Enter) applies
+// the number, clamped to 1–100, and rebuilds the week's suggestions from scratch.
+const PULL_MIN = 1;
+const PULL_MAX = 100;
+function pullControl() {
+  // The go arrow turns blue while the field holds a number other than the one in use, i.e. pressing it pulls new data.
+  const markPending = () => {
+    const n = Math.round(Number(field.value));
+    go.classList.toggle('pending', Number.isFinite(n) && n !== state.suggestWeeks);
+  };
+  const field = h('input', {
+    id: 'p-weeks', type: 'number', min: String(PULL_MIN), max: String(PULL_MAX), step: '1', value: String(state.suggestWeeks),
+    inputmode: 'numeric', 'aria-label': 'Weeks to pull suggestions from',
+    onKeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); applyPull(); } },
+    onInput: () => markPending(),
+  });
+  // Our own ▴▾ instead of the native spin arrows, which Firefox can't space away from the number.
+  const step = (by) => {
+    const n = Math.round(Number(field.value)) || state.suggestWeeks;
+    field.value = String(Math.min(PULL_MAX, Math.max(PULL_MIN, n + by)));
+    markPending();
+  };
+  const go = h('button', { class: 'icon pull-go', title: 'Pull suggestions again from this many weeks', 'aria-label': 'Pull suggestions', onClick: applyPull }, '⟳');
+  return h('div', { class: 'pull' },
+    h('label', { for: 'p-weeks' }, 'Pull from last'),
+    h('span', { class: 'stepper' },
+      field,
+      h('span', { class: 'steps' },
+        h('button', { type: 'button', tabindex: '-1', title: 'One more week', 'aria-label': 'One more week', onClick: () => step(1) }, '▴'),
+        h('button', { type: 'button', tabindex: '-1', title: 'One fewer week', 'aria-label': 'One fewer week', onClick: () => step(-1) }, '▾'))),
+    h('span', {}, 'weeks'),
+    go);
+}
+function applyPull() {
+  const n = Math.round(Number($('p-weeks').value));
+  state.suggestWeeks = Number.isFinite(n) ? Math.min(PULL_MAX, Math.max(PULL_MIN, n)) : SUGGEST_WEEKS;
+  // start the shown week over: drop its edits, added cards, comments and open chips
+  const dates = new Set(weekDays(patternMonday()));
+  for (const k of [...state.plan.keys()]) if (dates.has(k.slice(0, 10))) state.plan.delete(k);
+  for (const k of [...expandedChips]) if (dates.has(k.slice(0, 10))) expandedChips.delete(k);
+  $('p-weeks').blur();
+  renderPattern();
+}
+
+// Last item of each day that isn't already full: a dropdown of the member's projects not already on that day.
+// Picking one adds it at 0h and puts the caret in its time.
+function addChip(d) {
+  if (d.full) return null;
+  const taken = new Set([...d.items, ...d.suggestions].map((x) => x.cardId));
+  const choices = myProjects().filter((id) => !taken.has(id));
+  if (!choices.length) return null;
+  const select = h('select', {
+    'aria-label': `Add a project to ${shortDate(d.date)}`,
+    onChange: (e) => {
+      const key = planKey(d.date, e.target.value);
+      state.plan.set(key, { added: true, text: '0' });
+      renderPattern();
+      const input = document.querySelector(`#pattern input[data-key="${CSS.escape(key)}"]`);
+      input?.focus();
+      input?.select();
+    },
+  },
+  h('option', { value: '', selected: true, disabled: true }, '+ Add project…'),
+  choices.map((id) => h('option', { value: id }, cardName(id))));
+  return h('li', { class: 'chip add-chip' }, select);
 }
 
 // ---------------------------------------------------------------- log new time
@@ -283,8 +607,8 @@ function renderWeek() {
   const left = targetSec - m.total;
   box.append(
     h('div', { class: 'total-line' },
-      h('span', { class: 'big' }, `${formatHours(m.total) || '0'} h`),
-      h('span', { class: 'muted' }, `of ${state.target} h`),
+      h('span', { class: 'big' }, `${formatHours(m.total) || '0'}h`),
+      h('span', { class: 'muted' }, `of ${state.target}h`),
       h('span', { class: 'muted' }, left > 0 ? `· ${formatDuration(left)} to go` : left < 0 ? `· ${formatDuration(-left)} over` : '· done')),
     h('div', { class: `meter ${left === 0 ? 'full' : left < 0 ? 'over' : ''}` }, h('div', { style: `width:${pct}%` })),
   );
@@ -453,10 +777,43 @@ function goWeek(monday) {
   render();
 }
 
+// ---------------------------------------------------------------- tabs
+const TABS = ['log', 'pattern'];
+let currentView = 'log';
+function showView(name, { focus = false, save = true } = {}) {
+  if (!TABS.includes(name)) name = 'log';
+  currentView = name;
+  for (const t of TABS) {
+    const tab = $(`tab-${t}`);
+    const on = t === name;
+    tab.setAttribute('aria-selected', String(on));
+    tab.tabIndex = on ? 0 : -1;
+    $(`view-${t}`).hidden = !on;
+    if (on && focus) tab.focus();
+  }
+  for (const el of document.querySelectorAll('[data-view]')) el.hidden = el.dataset.view !== name;
+  if (save) chrome.storage.local.set({ view: name });
+}
+for (const t of TABS) $(`tab-${t}`).addEventListener('click', () => showView(t));
+document.querySelector('.tabs').addEventListener('keydown', (e) => {
+  const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+  if (!step) return;
+  e.preventDefault();
+  showView(TABS[(TABS.indexOf(currentView) + step + TABS.length) % TABS.length], { focus: true });
+});
+
 $('prev').addEventListener('click', () => goWeek(addDays(state.monday, -7)));
 $('next').addEventListener('click', () => goWeek(addDays(state.monday, 7)));
 $('this-week').addEventListener('click', () => goWeek(weekStart(todayYMD())));
 $('refresh').addEventListener('click', () => load());
+function goPatternWeek(monday) {
+  state.patternMonday = monday;
+  renderPattern();
+}
+$('p-prev').addEventListener('click', () => goPatternWeek(addDays(patternMonday(), -7)));
+$('p-next').addEventListener('click', () => goPatternWeek(addDays(patternMonday(), 7)));
+$('p-gap').addEventListener('click', () => goPatternWeek(null));
+$('p-refresh').addEventListener('click', () => load());
 $('more').addEventListener('click', () => { state.recentShown += RECENT_PAGE; renderRecent({ force: true }); });
 $('target').addEventListener('change', () => {
   const v = Number($('target').value);
@@ -481,6 +838,7 @@ chrome.tabs.onUpdated.addListener((tabId, info, tab) => {
 });
 // ⌘Z / Ctrl+Z undo; ⇧⌘Z / Ctrl+Shift+Z / Ctrl+Y redo.
 document.addEventListener('keydown', (e) => {
+  if (currentView !== 'log') return;
   const key = e.key.toLowerCase();
   let direction = null;
   if ((e.metaKey || e.ctrlKey) && !e.altKey && key === 'z') direction = e.shiftKey ? 'redo' : 'undo';
@@ -495,7 +853,8 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 
 (async function init() {
   state.windowId = (await chrome.windows.getCurrent()).id;
-  const saved = await chrome.storage.local.get(['monday', 'target']);
+  const saved = await chrome.storage.local.get(['monday', 'target', 'view']);
+  showView(saved.view, { save: false });
   if (typeof saved.monday === 'string' && YMD.test(saved.monday)) state.monday = weekStart(saved.monday);
   if (Number(saved.target) > 0) state.target = Number(saved.target);
   add.date.value = defaultAddDate();

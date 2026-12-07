@@ -338,3 +338,77 @@ Right after submission, AMO's public API still returned 401 for the slug, becaus
 
 - Wait for the signing email.
 - Once the add-on is live, install it from AMO and remove the temporary copy. Then replace the "not on Firefox Add-ons yet" line in the README with the link, and mark the listing live in `CLAUDE.md`.
+
+## 2026-12-07 — Pattern Repeater
+
+The panel now has two tabs: **Edit Log**, which is the panel as it was (its changes are in the next entry), and the new **Pattern Repeater**. Pattern Repeater opens on the first week that isn't full, shows what each day already holds, suggests the rest from the same weekday in earlier weeks, and logs the suggestions a day or a week at a time. It exists because most weeks repeat the last few: filling a gap week used to mean logging the same cards and times again one entry at a time.
+
+**Tabs.**
+
+- A tab strip sits above the week bar, in one sticky `.top` block. Each tab has its own week bar; a bar with `data-view` shows only on its tab. The undo toast and the status line are outside the tabs and show on either.
+- The last tab used is saved as `view` in `chrome.storage.local` and reopened next time. Left and right arrow keys move between tabs.
+
+**Which week.**
+
+- Pattern Repeater's bar is a copy of Edit Log's: ‹ `5–11 Oct · W41` ›, **First gap** and ⟳ reload.
+- It opens on the week after the latest week, up to and including this one, whose total reaches the target (`weekAfterLastFull` in `time.js`). Weeks after this one are ignored, so leave booked ahead doesn't hide a gap. With no full week at all it opens on the week of the earliest record, or this week with none.
+- Until the user moves with ‹ ›, it follows that week as time is logged. First gap goes back to following it.
+- The target is Edit Log's footer setting (35h). A full day is a fifth of it (7h).
+
+**The week's head.**
+
+- **Pull from last [3] weeks [⟳]** sets how many weeks back suggestions look, 1–100. The field has its own ▴▾, because Firefox's native spin arrows can't be spaced from the number. The ⟳ turns blue while the field differs from the number in use; pressing it (or Enter) clamps the number and rebuilds the shown week's suggestions, dropping that week's edited times, added cards and comments. The panel always opens at 3.
+- One line of totals: logged time on the left in exactly Edit Log's wording and style (`15h of 35h · 20h to go`, or `· done` / `· 2h over`), and suggested time on the right in the same big style (`25h suggested`). It wraps onto a second line only when the sidebar is too narrow.
+- Under it, the meter shows logged time only, like Edit Log's.
+
+**Each day.** Monday to Friday, plus Saturday or Sunday only when they hold something. The weekday and date use the same small grey semi-bold as Edit Log's table headings, with the day's total (logged plus suggested) on the right. Under them, a row of cards:
+
+- **Logged** time: solid grey locked cards, one per card per day (`weekByDay`), with name, hours (`7h`) and 🔒. They can't be changed here. Hovering shows the entries' comments, one "Comment: …" line each (a card can stand for several entries that day; repeats are shown once), or "Logged in Everhour, no comment".
+- **Suggestions**: dashed blue cards with the card name, an editable time with its "h" and ✕ to remove. A closed card shows ▾ to hint that it opens, or 💬 instead when it has a comment, whose tooltip reads "Comment: …". Clicking the card (not its time or ✕) opens it onto its own row with a comment field; clicking again, or Enter / Escape in the field, closes it.
+- **+ Add project…**: a dropdown, the same size as the cards, of the open cards the member has ever logged time on, by name, minus any already on the day as a logged or suggested card. Picking one adds it as a suggestion at 0h with the caret in its time. Removing it, or any suggestion, puts it back in the dropdown.
+- **Confirm**, centred under the cards.
+- A day that already holds a full day gets no suggestions, no dropdown and no Confirm: only its locked cards.
+
+Under all the days, a centred **Confirm All** for the whole week.
+
+**Suggestions** come from `suggestDay` in the new `src/lib/pattern.js`.
+
+- It looks at the same weekday in the weeks before the day: the three Tuesdays before a Tuesday, by default. Every card logged on any of those days is suggested, even if it appeared on only one.
+- The time is the median of that card's daily total over the days it appeared on (days it didn't appear on don't count as zero), rounded to the quarter hour. The median is always a time that was really logged: with an even count, whichever of the middle two occurs more often wins, then the larger. A plain median would average the middle two, so 7h and 3h would suggest 5h, a time never logged.
+- Cards already logged on the day aren't suggested again, so a half-filled day only gets what is missing. Archived cards are never suggested, since Everhour can't take time on them.
+
+**Editing.**
+
+- Suggestion times take the same formats as the log form (`1.5`, `1:30`, `90m`) and go in quarter hours: a typed time counts rounded to the nearest 0.25h (halves up), and is rewritten to that when the field loses focus. An unreadable time turns red and counts as 0; `0` or empty is a valid 0h.
+- Day totals, the suggested total and the buttons update as times are typed.
+- Edits, removals, added cards and comments live in `state.plan`, keyed `date|cardId`; `setPlan` merges into an entry so a time edit keeps its comment and the other way round. They survive the automatic reloads and moving between weeks, and are dropped when the panel closes or the board changes. A reload while a field has focus waits until focus leaves it, so the caret isn't lost.
+
+**Confirm and Confirm All** are a new write path.
+
+- A day's **Confirm** stays grey and locked until that day's logged plus suggested time is exactly a full day, with at least one suggestion above 0h and every time readable.
+- The week's **Confirm All** stays locked until the whole week's logged plus suggested time is exactly the target (35h), with at least one suggestion above 0h and every time readable. Single days needn't be full days for it.
+- While locked, their tooltips give the current total.
+- Pressing either logs each suggestion above 0h it covers, one after another, through the same `addTime` request as the Log form, with the card's comment (trimmed) (`logSuggestions`). Each entry is its own undo step. The plan for those days is then cleared and the panel reloads, so the entries show as locked cards and full days lose their suggestions.
+- If a write fails, it stops there and says how many went through. Those stay logged; the rest stay as suggestions.
+- `CLAUDE.md` lists Confirm and Confirm All among the user actions allowed to write.
+
+**Tests and dev.**
+
+- `tests/time.test.js` covers `weekAfterLastFull` and `weekByDay` (including its comments). The new `tests/pattern.test.js` covers `median`, `roundQuarter` and `suggestDay`.
+- `dev/mock-chrome.js` has a made-up Leave card, full weeks from 18 to 4 weeks back and a short week with leave 3 weeks back for Pattern Repeater to open on, and `?view=pattern` to open on that tab.
+
+**Open.**
+
+- It has been looked at in Firefox as it was built, but not in Chrome or on the mock page.
+- Confirm and Confirm All write: check them on the test board in both browsers before they go near the real board, and check that Everhour's Edit time shows the new entries with their comments.
+- `docs/store-listing.md`, `PRIVACY.md` and the README don't mention Pattern Repeater yet, and the store screenshots in `store/` predate the tabs. Update them, and regenerate the screenshots with `sh dev/store-assets.sh`, before the release that ships it.
+
+## 2026-12-07 — Edit Log changes
+
+What changed in the original panel while Pattern Repeater was added. Its features and behaviour are otherwise as before.
+
+- **It is now a tab.** Everything the panel did is the **Edit Log** tab, opened by default the first time. Its week bar sits under the tab strip and shows only on its tab. The status line ("Loading from Everhour…", errors) moved above the tabs so it shows on either.
+- **Undo shortcuts only on its tab.** Ctrl+Z / Ctrl+Y (⌘Z / ⇧⌘Z) undo and redo only while Edit Log is showing, so a view that isn't visible can't be changed by a key press. Undo and Redo in the toast still work on either tab, and cover entries logged from Pattern Repeater too.
+- **Hours without a space.** The week line read `32 h of 35 h · 3h to go`, mixing two styles. It is now `32h of 35h · 3h to go`, matching how durations are written everywhere else in the panel. The footer's "Target [35] h/week" is a label after a field and is unchanged.
+- **Long card names in a narrow sidebar.** In Firefox, long card names in the week table ran over the day columns. The name is a `<button>` with `display: block`, which Firefox sizes to its text instead of to the cell, so `text-overflow: ellipsis` never applied. It now has `width: 100%`, and the cell clips as a backstop, so long names end in "…"; the full name is in the tooltip.
+- **Shared target.** The footer's weekly target now also sets Pattern Repeater's target and its full day (a fifth of it).
