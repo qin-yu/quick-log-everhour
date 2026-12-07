@@ -371,3 +371,18 @@ Right after submission, AMO's public API still returned 401 for the slug, becaus
 - The user stores their personal `claude setup-token` token as the environment secret `CLAUDE_CODE_OAUTH_TOKEN`.
 - Add the colleagues as collaborators.
 - Test pull request: the run waits for approval, then Claude posts inline comments, the check follows the verdict, a change to `manifest.json` asks for the user's approval, and Code Owners review holds with 0 required approvals. Also check that the environment's `main`-only policy lets a `pull_request_target` run in.
+
+## 2026-12-07 — Claude review on request, for an open-source project
+
+**Why.** The user decided not to give colleagues write access: contributions come as pull requests from forks, as in any open-source project, and the user still merges. What they want from Claude is a review that helps them merge safely, not a gate that merges without them.
+
+**Changed.**
+
+- The workflow now runs on `issue_comment`: Claude reviews a pull request when the repository owner comments `/claude-review` on it. The comment is the approval, so the `claude-review` environment no longer has a required reviewer; it still lets only `main` use the token. With `allow_fork_prs: "true"`, the action accepts fork pull requests because the commenter has write access. In agent mode (a workflow `prompt`) it does not check out the pull request itself, so main stays at the workspace root and the pull request is only read from `pr-head/`.
+- Claude reads the pull request's title, description and changed files (`pr.json`) as well as the diff, posts inline comments, and the workflow posts a verdict comment: "Looks good", "Needs changes" or "Look carefully before merging". The last is for anything that matches its description badly or falls under the new "From outside contributors" section of `REVIEW.md`: new network destinations, hidden code, extension surface, code that runs on the maintainer's machine (`scripts/`, `tests/`, `dev/`, `.github/`), binaries, and changes beyond the stated scope.
+- Removed `.github/CODEOWNERS` and the `main` ruleset. With the user as the only person who can merge and an admin bypass on every rule, they only added friction, and a comment-triggered run reports no check on the pull request, so a required `claude-review` check would never be met.
+
+**Open.**
+
+- Store the token: `gh secret set CLAUDE_CODE_OAUTH_TOKEN --env claude-review --repo qin-yu/quick-log-everhour`.
+- Try it on a test pull request, ideally one from a fork: the run starts on `/claude-review`, inline comments and the verdict comment appear, and nothing else from the pull request runs.
