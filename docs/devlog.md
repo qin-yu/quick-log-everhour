@@ -359,3 +359,15 @@ Right after submission, AMO's public API still returned 401 for the slug, becaus
 - Add a ruleset on `main`: require a pull request (0 approvals, review from Code Owners), require the `claude-review` check, block force pushes and deletion, with the repository admin role allowed to bypass so the user can still push straight to `main`.
 - Open a test pull request and check that a pass, a fail and a code-owner file all behave as expected. Check too that Code Owners review is enforced with 0 required approvals.
 - A collaborator could still try to talk the review into a pass with text in the pull request. Collaborators are trusted: the gate is there to catch mistakes, not attackers.
+
+## 2026-12-07 — Review gate switched on
+
+**Done.** Created the `claude-review` environment (deployments from `main` only, `qin-yu` as required reviewer, self-review allowed) and the ruleset "main: pull requests need Claude's review" on the default branch. The ruleset requires a pull request (0 approvals, Code Owners review, stale reviews dismissed on push) and the `claude-review` check from GitHub Actions, and it blocks force pushes and deletion. The repository admin role bypasses it, so the user can still push straight to `main`. The workflow, `CODEOWNERS` and `REVIEW.md` are on `main`.
+
+**Found.** GitHub turned on `require_extra_approval_for_unattributed_changes` in the pull-request rule by default. Its effect on colleagues' pull requests is not yet known.
+
+**Open.**
+
+- The user stores their personal `claude setup-token` token as the environment secret `CLAUDE_CODE_OAUTH_TOKEN`.
+- Add the colleagues as collaborators.
+- Test pull request: the run waits for approval, then Claude posts inline comments, the check follows the verdict, a change to `manifest.json` asks for the user's approval, and Code Owners review holds with 0 required approvals. Also check that the environment's `main`-only policy lets a `pull_request_target` run in.
