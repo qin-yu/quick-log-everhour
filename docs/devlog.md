@@ -339,6 +339,70 @@ Right after submission, AMO's public API still returned 401 for the slug, becaus
 - Wait for the signing email.
 - Once the add-on is live, install it from AMO and remove the temporary copy. Then replace the "not on Firefox Add-ons yet" line in the README with the link, and mark the listing live in `CLAUDE.md`.
 
+## 2026-12-07 — Claude reviews pull requests
+
+**Why.** Colleagues should be able to open a pull request and merge it on Claude's review alone, so the user only looks when the review fails or a pull request touches the files that matter most.
+
+**Found.** Claude's managed Code Review and the Claude Approvals check only run for Claude organizations on Team or Enterprise plans. The user chose their personal Claude Max subscription instead, so the review runs through the Claude Code GitHub Action (`anthropics/claude-code-action@v1`), authenticated with a `claude setup-token` token. Runs count against that subscription's usage limits. At the time, `qin-yu` was the only account with write access, and `main` had no branch protection or ruleset.
+
+**Done.**
+
+- `.github/workflows/claude-review.yml` runs on `pull_request_target`, so it always runs main's copy of itself and a pull request cannot change its own review. Its job uses the `claude-review` environment, whose `CLAUDE_CODE_OAUTH_TOKEN` secret only `main` may use, so a branch's own workflows cannot read the token. The environment names `qin-yu` as required reviewer, so each run, one per push, waits until the user approves it: the user decides what spends their Max usage, without reading the code. The pull request is checked out to `pr-head/` and only read: Claude gets `Read`, `Glob`, `Grep` and the inline-comment tool, with `--permission-mode default` so that list is strict. It posts inline comments and returns `{verdict, summary}` through `--json-schema`. The `claude-review` check passes only on `"pass"`, so no result, a skipped review or a fork pull request turns it red.
+- `REVIEW.md` turns the Constraints in `CLAUDE.md` into what a review must flag (Trello REST API, Everhour's DOM, JWT handling, unprompted writes, the `applyReportedTime` mirror, JSON-string event details, new permissions or a changed gecko ID, dependencies, single-browser code, real data in public files) and what it should also check (privacy and store-listing text, tests for `src/lib/`). The review reads main's copy.
+- `.github/CODEOWNERS` makes `qin-yu` the owner of `.github/`, `REVIEW.md`, `CLAUDE.md`, `manifest.json`, `scripts/` and `src/content/everhour-hook.js`. With "Require review from Code Owners", a pull request that touches them needs the user's approval even when the review passes.
+
+**Open.**
+
+- Create the `claude-review` environment, limited to `main`, with `qin-yu` as required reviewer, and put the user's personal `claude setup-token` token in it as `CLAUDE_CODE_OAUTH_TOKEN`.
+- Merge this to `main`. The workflow only runs once main has it.
+- Add the colleagues as collaborators.
+- Add a ruleset on `main`: require a pull request (0 approvals, review from Code Owners), require the `claude-review` check, block force pushes and deletion, with the repository admin role allowed to bypass so the user can still push straight to `main`.
+- Open a test pull request and check that a pass, a fail and a code-owner file all behave as expected. Check too that Code Owners review is enforced with 0 required approvals.
+- A collaborator could still try to talk the review into a pass with text in the pull request. Collaborators are trusted: the gate is there to catch mistakes, not attackers.
+
+## 2026-12-07 — Review gate switched on
+
+**Done.** Created the `claude-review` environment (deployments from `main` only, `qin-yu` as required reviewer, self-review allowed) and the ruleset "main: pull requests need Claude's review" on the default branch. The ruleset requires a pull request (0 approvals, Code Owners review, stale reviews dismissed on push) and the `claude-review` check from GitHub Actions, and it blocks force pushes and deletion. The repository admin role bypasses it, so the user can still push straight to `main`. The workflow, `CODEOWNERS` and `REVIEW.md` are on `main`.
+
+**Found.** GitHub turned on `require_extra_approval_for_unattributed_changes` in the pull-request rule by default. Its effect on colleagues' pull requests is not yet known.
+
+**Open.**
+
+- The user stores their personal `claude setup-token` token as the environment secret `CLAUDE_CODE_OAUTH_TOKEN`.
+- Add the colleagues as collaborators.
+- Test pull request: the run waits for approval, then Claude posts inline comments, the check follows the verdict, a change to `manifest.json` asks for the user's approval, and Code Owners review holds with 0 required approvals. Also check that the environment's `main`-only policy lets a `pull_request_target` run in.
+
+## 2026-12-07 — Claude review on request, for an open-source project
+
+**Why.** The user decided not to give colleagues write access: contributions come as pull requests from forks, as in any open-source project, and the user still merges. What they want from Claude is a review that helps them merge safely, not a gate that merges without them.
+
+**Changed.**
+
+- The workflow now runs on `issue_comment`: Claude reviews a pull request when the repository owner comments `/claude-review` on it. The comment is the approval, so the `claude-review` environment no longer has a required reviewer; it still lets only `main` use the token. With `allow_fork_prs: "true"`, the action accepts fork pull requests because the commenter has write access. In agent mode (a workflow `prompt`) it does not check out the pull request itself, so main stays at the workspace root and the pull request is only read from `pr-head/`.
+- Claude reads the pull request's title, description and changed files (`pr.json`) as well as the diff, posts inline comments, and the workflow posts a verdict comment: "Looks good", "Needs changes" or "Look carefully before merging". The last is for anything that matches its description badly or falls under the new "From outside contributors" section of `REVIEW.md`: new network destinations, hidden code, extension surface, code that runs on the maintainer's machine (`scripts/`, `tests/`, `dev/`, `.github/`), binaries, and changes beyond the stated scope.
+- Removed `.github/CODEOWNERS` and the `main` ruleset. With the user as the only person who can merge and an admin bypass on every rule, they only added friction, and a comment-triggered run reports no check on the pull request, so a required `claude-review` check would never be met.
+
+**Open.**
+
+- Store the token: `gh secret set CLAUDE_CODE_OAUTH_TOKEN --env claude-review --repo qin-yu/quick-log-everhour`.
+- Try it on a test pull request, ideally one from a fork: the run starts on `/claude-review`, inline comments and the verdict comment appear, and nothing else from the pull request runs.
+
+## 2026-12-07 — Write access for a colleague, and the first review
+
+**Why.** The user did add a colleague as a collaborator with write access, which the section above ruled out, and the colleague opened PR #1 (Suggested Weekly Logs). With no ruleset, write access let them push to `main` or merge without the user, and because the `claude-review` environment lets `main` use the token, a workflow pushed to `main` could have read the user's Claude Max token.
+
+**Changed.** A new ruleset, `main`, on the default branch: changes go through a pull request with 1 approval, an approval is dismissed when new commits are pushed, and force pushes and deletion are blocked. Repository admins bypass it, so the user can still push to `main` directly. An author cannot approve their own pull request, so a colleague's change reaches `main`, and with it the token, only once the user approves. GitHub turned on `require_extra_approval_for_unattributed_changes` by default.
+
+**Found.**
+
+- The token is stored, and the first run, on PR #1, took about 80 s from the `/claude-review` comment to the verdict. The environment's `main`-only policy lets an `issue_comment` run in: the run showed "waiting" for a few seconds, with no reviewer involved, and then started.
+- Claude posted two inline comments and the verdict "Look carefully before merging". The description is empty, the pull request widens the write constraint in `CLAUDE.md` to cover Confirm / Confirm All, it changes `dev/`, and Confirm All writes up to a week of guessed entries without re-reading the week first, so a record logged elsewhere in the meantime can push a day past 7 h. Both inline points hold against the diff. Each write still goes through the hook's `addTime` op and its ownership check.
+- PR #1 conflicts with `main` in `docs/devlog.md`, where both sides appended a section; keeping both resolves it.
+
+**Open.**
+
+- A pull request from a fork is still untested.
+
 ## 2026-12-07 — Suggested Weekly Logs
 
 The panel now has two tabs: **Log & Edit**, which is the panel as it was (its changes are in the next entry), and the new **Suggested Weekly Logs**. Suggested Weekly Logs opens on the first week that isn't full, shows what each day already holds, suggests the rest from the same weekday in earlier weeks, and logs the suggestions a day or a week at a time. It exists because most weeks repeat the last few: filling a gap week used to mean logging the same cards and times again one entry at a time.
