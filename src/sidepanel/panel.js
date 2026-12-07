@@ -154,9 +154,11 @@ async function bindActiveTab() {
 }
 
 // ---------------------------------------------------------------- loading
+// Resolves true once Everhour has been read; false if it could not be, or a newer load took over.
 async function load({ quiet = false } = {}) {
   const seq = ++state.loadSeq;
-  if (!(await bindActiveTab())) return;
+  if (!(await bindActiveTab())) return false;
+  let ok = false;
   if (!quiet) setStatus('Loading from Everhour…');
   $('refresh').disabled = $('p-refresh').disabled = true;
   try {
@@ -165,19 +167,21 @@ async function load({ quiet = false } = {}) {
       op('cards'),
       op('listTime'),
     ]);
-    if (seq !== state.loadSeq) return; // a newer load started
+    if (seq !== state.loadSeq) return false; // a newer load started
     if (state.ctx?.boardId && ctx.boardId !== state.ctx.boardId) history.clear(); // same tab, another board
     state.ctx = ctx;
     state.cards = new Map((cards ?? []).map((c) => [c.id, c]));
     state.mine = myRecords(records.map(normaliseRecord), ctx.member.id);
     setStatus('');
+    ok = true;
   } catch (err) {
-    if (seq !== state.loadSeq) return;
+    if (seq !== state.loadSeq) return false;
     setStatus(String(err.message ?? err), 'error');
   } finally {
     if (seq === state.loadSeq) $('refresh').disabled = $('p-refresh').disabled = false;
   }
   render();
+  return ok;
 }
 
 let reloadTimer = null;
@@ -315,13 +319,32 @@ function patternTotals(model) {
 const fullDay = () => (state.target * 3600) / 5;
 let confirming = null; // the date, or 'week', being logged, so a refresh meanwhile keeps the buttons busy
 
-// Logs each suggestion above 0h of `days`, one after another, as its own undo step. Stops at the first failure;
-// what went through stays logged and the rest stay as suggestions.
-async function logSuggestions(days, label, busy) {
+// Logs each suggestion above 0h of one day (`busy` is its date) or of the whole week (`busy` is 'week'), one after
+// another, as its own undo step. It reads Everhour again first and writes only if the same entries still bring the
+// day or week to its target: time logged elsewhere since the panel last loaded (another tab, Everhour's own UI)
+// would otherwise be logged twice. Stops at the first failure; what went through stays logged and the rest stay
+// as suggestions.
+async function logSuggestions(busy, label) {
   if (confirming) return;
+  const monday = patternMonday();
+  const scope = (model) => (busy === 'week' ? model : model.days.find((d) => d.date === busy));
+  const entriesOf = (model) => (busy === 'week' ? model.days : model.days.filter((d) => d.date === busy))
+    .flatMap((d) => d.suggestions.filter((s) => s.planned > 0).map((s) => ({ ...s, date: d.date })));
+  const same = (a, b) => JSON.stringify(a.map((s) => [s.date, s.cardId, s.planned, s.comment.trim()]))
+    === JSON.stringify(b.map((s) => [s.date, s.cardId, s.planned, s.comment.trim()]));
+  const shown = patternModel(monday);
+  if (!scope(shown)?.canConfirm) return;
   confirming = busy;
   renderPattern();
-  const entries = days.flatMap((d) => d.suggestions.filter((s) => s.planned > 0).map((s) => ({ ...s, date: d.date })));
+  const fresh = (await load({ quiet: true })) ? patternModel(monday) : null;
+  if (!fresh || !scope(fresh)?.canConfirm || !same(entriesOf(fresh), entriesOf(shown))) {
+    confirming = null;
+    renderPattern();
+    toast(fresh ? `Nothing logged: your time ${label} changed in Everhour since it was shown. Check the suggestions and confirm again.`
+      : 'Nothing logged: Everhour could not be read again. Try again.', { kind: 'error', sticky: true });
+    return;
+  }
+  const entries = entriesOf(fresh);
   const seconds = entries.reduce((sum, s) => sum + s.planned, 0);
   let done = 0;
   try {
@@ -334,7 +357,7 @@ async function logSuggestions(days, label, busy) {
       const logged = { date: s.date, comment, seconds: s.planned };
       if (id) history.push(makeStep(id, { ...logged, seconds: 0 }, logged, { noun: 'log', what: `${cardName(s.cardId)}, ${shortDate(s.date)}` }));
     }
-    const dates = new Set(days.map((d) => d.date));
+    const dates = new Set(busy === 'week' ? weekDays(monday) : [busy]);
     for (const k of [...state.plan.keys()]) if (dates.has(k.slice(0, 10))) state.plan.delete(k);
     for (const k of [...expandedChips]) if (dates.has(k.slice(0, 10))) expandedChips.delete(k);
     toast(`Logged ${formatDuration(seconds)} ${label} (${done} ${done === 1 ? 'entry' : 'entries'}).`);
@@ -347,14 +370,11 @@ async function logSuggestions(days, label, busy) {
 }
 
 function confirmDay(date) {
-  const d = patternModel(patternMonday()).days.find((x) => x.date === date);
-  if (d?.canConfirm) return logSuggestions([d], `on ${shortDate(date)}`, date);
+  return logSuggestions(date, `on ${shortDate(date)}`);
 }
 
 function confirmWeek() {
-  const monday = patternMonday();
-  const model = patternModel(monday);
-  if (model.canConfirm) return logSuggestions(model.days, `for ${weekLabel(monday, Number(todayYMD().slice(0, 4)))}`, 'week');
+  return logSuggestions('week', `for ${weekLabel(patternMonday(), Number(todayYMD().slice(0, 4)))}`);
 }
 
 function renderPattern() {
