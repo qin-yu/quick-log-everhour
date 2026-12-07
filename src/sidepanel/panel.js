@@ -4,7 +4,7 @@ import {
 } from '../lib/time.js';
 import { cardChoices, editPatches, enteredAt, myRecords, normaliseRecord } from '../lib/everhour.js';
 import { History, makeStep } from '../lib/history.js';
-import { roundQuarter, suggestDay } from '../lib/pattern.js';
+import { QUARTER_HOUR, suggestDay } from '../lib/pattern.js';
 
 const RECENT_PAGE = 15;
 const MAX_ENTRY = 24 * 3600;
@@ -222,6 +222,14 @@ const setPlan = (key, patch) => {
   state.plan.set(key, { ...prev, ...patch });
 };
 const expandedChips = new Set(); // plan keys of suggestions whose comment field is open
+// Confirm needs a day or week to add up to its target. Compare to the minute: Everhour's timer logs seconds,
+// and a time typed here is whole minutes, so an exact match in seconds could never be reached.
+const fills = (sum, target) => Math.abs(sum - target) < 60;
+// A suggestion's time as its field shows it: decimal hours for quarter hours (1.25), h:mm otherwise (3:40).
+// parseDuration reads both, like the log form.
+const timeText = (seconds) => (seconds % QUARTER_HOUR
+  ? `${Math.floor(seconds / 3600)}:${String(Math.round((seconds % 3600) / 60)).padStart(2, '0')}`
+  : formatHours(seconds) || '0');
 
 // Open cards this member has ever logged time on, by name: the dropdown's choices.
 function myProjects() {
@@ -247,20 +255,22 @@ function patternModel(monday) {
         const text = state.plan.get(planKey(d.date, s.cardId))?.text ?? (formatHours(s.seconds) || '0');
         const parsed = /^\s*0*(\.0*)?\s*h?\s*$/i.test(text) ? 0 : parseDuration(text); // '0' and '' are a valid 0h
         const valid = parsed !== null && parsed <= MAX_ENTRY;
-        const planned = valid ? roundQuarter(parsed) : 0; // times go in quarter hours
+        // Typed times count as typed, like the log form; only suggestDay's own times are in quarter hours.
+        // Rounding typed times too would lock Confirm on any day already holding odd minutes.
+        const planned = valid ? parsed : 0;
         const comment = state.plan.get(planKey(d.date, s.cardId))?.comment ?? '';
         return { ...s, text, comment, valid, planned };
       });
     const planned = suggestions.reduce((sum, s) => sum + s.planned, 0);
     // Confirm logs a day's suggestions only when they bring it to exactly a full day and every time is readable.
-    const canConfirm = !full && d.total + planned === day && planned > 0 && suggestions.every((s) => s.valid);
+    const canConfirm = !full && fills(d.total + planned, day) && planned > 0 && suggestions.every((s) => s.valid);
     return { ...d, full, suggestions, planned, sum: d.total + planned, canConfirm };
   });
   const logged = days.reduce((s, d) => s + d.total, 0);
   const planned = days.reduce((s, d) => s + d.planned, 0);
   // Confirm All logs the whole week's suggestions when logged plus suggested is exactly the weekly target;
   // single days needn't be full days.
-  const canConfirm = logged + planned === state.target * 3600 && planned > 0 && days.every((d) => d.suggestions.every((x) => x.valid));
+  const canConfirm = fills(logged + planned, state.target * 3600) && planned > 0 && days.every((d) => d.suggestions.every((x) => x.valid));
   return { days, logged, planned, sum: logged + planned, canConfirm };
 }
 
@@ -370,7 +380,7 @@ function renderPattern() {
     const key = planKey(d.date, s.cardId);
     const input = h('input', {
       class: `chip-time${s.valid ? '' : ' invalid'}`, value: s.text, inputmode: 'decimal', size: '4',
-      'aria-label': `Hours for ${cardName(s.cardId)} on ${shortDate(d.date)}`, title: 'Hours, in quarter hours: 1.5, 1:30, 90m or 1h 30m',
+      'aria-label': `Hours for ${cardName(s.cardId)} on ${shortDate(d.date)}`, title: 'Hours: 1.5, 1:30, 90m or 1h 30m',
       'data-key': key,
       onInput: (e) => {
         setPlan(key, { added: s.added || undefined, text: e.target.value });
@@ -378,11 +388,11 @@ function renderPattern() {
         e.target.classList.toggle('invalid', !m.days.find((x) => x.date === d.date).suggestions.find((x) => x.cardId === s.cardId).valid);
         patternTotals(m);
       },
-      // leaving the field shows the time as it will be logged: rounded to the quarter hour
+      // leaving the field shows the time as it will be logged
       onChange: (e) => {
         const now = patternModel(monday).days.find((x) => x.date === d.date).suggestions.find((x) => x.cardId === s.cardId);
         if (!now?.valid) return;
-        e.target.value = formatHours(now.planned) || '0';
+        e.target.value = timeText(now.planned);
         setPlan(key, { added: s.added || undefined, text: e.target.value });
       },
     });
