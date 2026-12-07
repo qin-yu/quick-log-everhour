@@ -1,0 +1,8 @@
+# With "Require review from Code Owners" in the main ruleset, a pull request that touches these needs qin-yu's approval,
+# even when Claude's review passes: the review itself, the rules it reads, and what decides the extension's permissions and JWT handling.
+/.github/                       @qin-yu
+/REVIEW.md                      @qin-yu
+/CLAUDE.md                      @qin-yu
+/manifest.json                  @qin-yu
+/scripts/                       @qin-yu
+/src/content/everhour-hook.js   @qin-yu
