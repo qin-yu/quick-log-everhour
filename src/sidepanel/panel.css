@@ -54,16 +54,17 @@ button.primary { background: var(--accent); border-color: var(--accent); color: 
 /* tab strip and week bar stick together */
 .top { position: sticky; top: 0; z-index: 2; background: var(--bg); }
 .tabs { display: flex; padding: 0 10px; border-bottom: 1px solid var(--line); }
+/* the names are long for a narrow sidebar, so they wrap onto two lines rather than being cut off */
 .tab {
   flex: 1; border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none;
-  padding: 8px 6px 6px; color: var(--muted); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  padding: 4px 6px 6px; color: var(--muted); font-weight: 600; line-height: 1.2; text-align: center; overflow-wrap: anywhere;
 }
 .tab:hover { color: var(--fg); border-color: transparent; border-bottom-color: var(--line); }
 .tab[aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent); }
 .tab:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .placeholder { text-align: center; padding: 32px 10px; }
 
-/* pattern repeater */
+/* suggested weekly logs */
 /* logged on the left, suggested on the right of the same line; wraps under it only if the sidebar is too narrow */
 .pattern-head .total-line { flex-wrap: wrap; row-gap: 2px; }
 .suggested-total { display: inline-flex; align-items: baseline; gap: 8px; margin-left: auto; }
@@ -72,7 +73,7 @@ button.primary { background: var(--accent); border-color: var(--accent); color: 
 .pattern-days { list-style: none; margin: 0; padding: 0; }
 .pattern-days > li { padding: 8px 4px; margin: 0 -4px; border-bottom: 1px solid var(--line); border-radius: 4px; }
 .day-head { display: flex; align-items: baseline; gap: 6px; }
-/* weekday and date: the same small grey semi-bold as Edit Log's table headings (th) */
+/* weekday and date: the same small grey semi-bold as Log & Edit's table headings (th) */
 .day-head .day-name, .day-head .day-date { font-size: 11px; font-weight: 600; color: var(--muted); }
 .day-total { margin-left: auto; font-weight: 700; font-variant-numeric: tabular-nums; }
 /* suggested entries: not in Everhour yet, so dashed; logged ones are solid grey and locked */

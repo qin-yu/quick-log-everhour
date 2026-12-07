@@ -1,4 +1,4 @@
-// Pattern Repeater: suggest entries for a day from the same weekday in the weeks before it.
+// Suggested Weekly Logs: suggest entries for a day from the same weekday in the weeks before it.
 import { addDays } from './time.js';
 
 export const QUARTER_HOUR = 900;

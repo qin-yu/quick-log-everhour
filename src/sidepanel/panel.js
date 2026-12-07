@@ -21,9 +21,9 @@ const state = {
   cards: new Map(), // cardId -> {name, url, closed}
   mine: [], // my normalised records on this board
   monday: weekStart(todayYMD()),
-  patternMonday: null, // Pattern Repeater's week; null follows the week after the last full one
+  patternMonday: null, // Suggested Weekly Logs's week; null follows the week after the last full one
   suggestWeeks: 3, // weeks suggestDay looks back; see SUGGEST_WEEKS
-  plan: new Map(), // Pattern Repeater's changes to suggestions: `${date}|${cardId}` -> {text} | {removed: true}
+  plan: new Map(), // Suggested Weekly Logs's changes to suggestions: `${date}|${cardId}` -> {text} | {removed: true}
   target: 35,
   recentShown: RECENT_PAGE,
   freshId: null, // id to flash once in the recent list
@@ -205,7 +205,7 @@ function render() {
   renderPattern();
 }
 
-// ---------------------------------------------------------------- pattern repeater
+// ---------------------------------------------------------------- suggested weekly logs
 // Opens on the week after the last full one and follows it as weeks fill, until the user picks another week.
 const gapWeek = () => weekAfterLastFull(state.mine, { today: todayYMD(), targetSeconds: state.target * 3600 });
 const patternMonday = () => state.patternMonday ?? gapWeek();
@@ -272,14 +272,14 @@ $('pattern').addEventListener('focusout', () => setTimeout(() => {
 }, 0));
 
 function patternTotals(model) {
-  // Same wording as Edit Log's week line for what is really logged, then the suggestions beside it.
+  // Same wording as Log & Edit's week line for what is really logged, then the suggestions beside it.
   const targetSeconds = state.target * 3600;
   const left = targetSeconds - model.logged;
   $('p-logged').textContent = `${formatHours(model.logged) || '0'}h`;
   $('p-of').textContent = `of ${state.target}h`;
   $('p-left').textContent = left > 0 ? `· ${formatDuration(left)} to go` : left < 0 ? `· ${formatDuration(-left)} over` : '· done';
   $('p-suggested').textContent = `${formatHours(model.planned) || '0'}h`;
-  // the meter shows logged time only, like Edit Log's
+  // the meter shows logged time only, like Log & Edit's
   const pct = targetSeconds ? Math.min(100, (model.logged / targetSeconds) * 100) : 0;
   $('p-meter').className = `meter ${left === 0 ? 'full' : left < 0 ? 'over' : ''}`;
   $('p-meter').firstChild.style.width = `${pct}%`;

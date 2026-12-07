@@ -9,7 +9,7 @@ Two pain points with Everhour's own UI inside Trello:
 1. Everhour's "Time" report doesn't update after you add time. After a page reload you have to click Time, filter to yourself and page back to the week you were looking at.
 2. When you mistype an entry it is hard to find again. Edit time needs a member filter and a date range before the entry shows up.
 
-The side panel shows **my week** (cards × Mon–Sun, totals against a 35 h target) and **my most recently entered records**, newest first. Each record can be edited or deleted in place, with Undo. New time is logged from a form at the top, and clicking a cell in the week table prefills its card and day. The panel stays on the chosen week and refreshes by itself whenever Everhour writes time. All of that is the **Edit Log** tab. The **Pattern Repeater** tab opens on the week after the last full week and fills it day by day: logged time shows as locked cards, suggestions come from the same weekday in the weeks before (three by default, median time per card, in quarter hours) and can be edited, removed, added to and given comments, and **Confirm** logs a day's suggestions once the day adds up to exactly 7 h, **Confirm All** the whole week's once the week adds up to exactly 35 h. Its logic is in `src/lib/pattern.js` (`suggestDay`) and `src/lib/time.js` (`weekAfterLastFull`, `weekByDay`).
+The side panel shows **my week** (cards × Mon–Sun, totals against a 35 h target) and **my most recently entered records**, newest first. Each record can be edited or deleted in place, with Undo. New time is logged from a form at the top, and clicking a cell in the week table prefills its card and day. The panel stays on the chosen week and refreshes by itself whenever Everhour writes time. All of that is the **Log & Edit** tab. The **Suggested Weekly Logs** tab opens on the week after the last full week and fills it day by day: logged time shows as locked cards, suggestions come from the same weekday in the weeks before (three by default, median time per card, in quarter hours) and can be edited, removed, added to and given comments, and **Confirm** logs a day's suggestions once the day adds up to exactly 7 h, **Confirm All** the whole week's once the week adds up to exactly 35 h. Its logic is in `src/lib/pattern.js` (`suggestDay`) and `src/lib/time.js` (`weekAfterLastFull`, `weekByDay`).
 
 ## Boards
 
@@ -48,7 +48,7 @@ Everhour's endpoint details are in [docs/everhour-api.md](docs/everhour-api.md).
 ## Constraints
 
 - Never use the Trello REST API, and never modify Everhour's own DOM. All UI lives in the side panel.
-- Writes go only through explicit user actions in the panel (log, save, confirmed delete, undo, or Confirm / Confirm All in Pattern Repeater), using the same requests Everhour itself sends.
+- Writes go only through explicit user actions in the panel (log, save, confirmed delete, undo, or Confirm / Confirm All in Suggested Weekly Logs), using the same requests Everhour itself sends.
 - JWTs are minted per request with `t.jwt()` and never stored, logged or sent anywhere except `app.everhour.com/api`.
 - After any write, mirror Everhour's `applyReportedTime`: update the card's `shared` pluginData and broadcast `data-changed` on `BroadcastChannel('eh-' + t.secret.slice(0, 6))`. See `docs/everhour-api.md`.
 - Plain JavaScript ES modules with no build step and no dependencies, so the folder loads as an unpacked extension in Chrome and Firefox.

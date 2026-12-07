@@ -24,7 +24,7 @@
     createdAt: (at ?? new Date(`${date}T17:${String(5 + ((nextId * 7) % 50)).padStart(2, '0')}:00`)).toISOString(),
   });
   const leave = 'aaaaaaaaaaaaaaaaaaaaaaa6';
-  // Full 35 h weeks from 18 to 4 weeks ago, then 3 weeks ago a short week with leave, which the Pattern Repeater opens on.
+  // Full 35 h weeks from 18 to 4 weeks ago, then 3 weeks ago a short week with leave, which Suggested Weekly Logs opens on.
   const history = [];
   for (let w = 18; w >= 3; w--) {
     for (let d = 0; d < 5; d++) {
