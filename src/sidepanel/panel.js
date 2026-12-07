@@ -3,7 +3,7 @@ import {
   sortRecent, todayYMD, weekAfterLastFull, weekByDay, weekDays, weekLabel, weekMatrix, weekStart,
 } from '../lib/time.js';
 import { cardChoices, editPatches, enteredAt, myRecords, normaliseRecord } from '../lib/everhour.js';
-import { History, makeStep } from '../lib/history.js';
+import { History, makeGroup, makeStep } from '../lib/history.js';
 import { QUARTER_HOUR, suggestDay } from '../lib/pattern.js';
 
 const RECENT_PAGE = 15;
@@ -94,8 +94,9 @@ async function travel(direction) {
         throw err;
       }
     });
-    state.freshId = step.id;
-    toast(`${undoing ? 'Undid' : 'Redid'} ${step.noun}: ${step.what}.`);
+    state.freshId = step.id ?? null;
+    const what = step.parts ? `${step.parts.length} ${step.parts.length === 1 ? 'entry' : 'entries'} ${step.what}` : step.what;
+    toast(`${undoing ? 'Undid' : 'Redid'} ${step.noun}: ${what}.`);
   } catch (err) {
     toast(`${undoing ? 'Undo' : 'Redo'} failed: ${err.message ?? err}`, { kind: 'error', sticky: true });
   } finally {
@@ -320,7 +321,7 @@ const fullDay = () => (state.target * 3600) / 5;
 let confirming = null; // the date, or 'week', being logged, so a refresh meanwhile keeps the buttons busy
 
 // Logs each suggestion above 0h of one day (`busy` is its date) or of the whole week (`busy` is 'week'), one after
-// another, as its own undo step. It reads Everhour again first and writes only if the same entries still bring the
+// another, as one undo step. It reads Everhour again first and writes only if the same entries still bring the
 // day or week to its target: time logged elsewhere since the panel last loaded (another tab, Everhour's own UI)
 // would otherwise be logged twice. Stops at the first failure; what went through stays logged and the rest stay
 // as suggestions.
@@ -346,7 +347,9 @@ async function logSuggestions(busy, label) {
   }
   const entries = entriesOf(fresh);
   const seconds = entries.reduce((sum, s) => sum + s.planned, 0);
+  const steps = [];
   let done = 0;
+  let failure = null;
   try {
     for (const s of entries) {
       const comment = s.comment.trim();
@@ -355,17 +358,22 @@ async function logSuggestions(busy, label) {
       state.plan.delete(planKey(s.date, s.cardId));
       const id = Number(rec?.id) || null;
       const logged = { date: s.date, comment, seconds: s.planned };
-      if (id) history.push(makeStep(id, { ...logged, seconds: 0 }, logged, { noun: 'log', what: `${cardName(s.cardId)}, ${shortDate(s.date)}` }));
+      if (id) steps.push(makeStep(id, { ...logged, seconds: 0 }, logged, { noun: 'log', what: `${cardName(s.cardId)}, ${shortDate(s.date)}` }));
     }
+  } catch (err) {
+    failure = err;
+  }
+  // One Undo takes back the whole Confirm, or what went through of it.
+  if (steps.length) history.push(steps.length === 1 ? steps[0] : makeGroup(steps, { noun: 'confirm', what: label }));
+  if (failure) {
+    toast(`Logged ${done} of ${entries.length} ${label}, then failed: ${failure.message ?? failure}`, { kind: 'error', sticky: true });
+  } else {
     const dates = new Set(busy === 'week' ? weekDays(monday) : [busy]);
     for (const k of [...state.plan.keys()]) if (dates.has(k.slice(0, 10))) state.plan.delete(k);
     for (const k of [...expandedChips]) if (dates.has(k.slice(0, 10))) expandedChips.delete(k);
     toast(`Logged ${formatDuration(seconds)} ${label} (${done} ${done === 1 ? 'entry' : 'entries'}).`);
-  } catch (err) {
-    toast(`Logged ${done} of ${entries.length} ${label}, then failed: ${err.message ?? err}`, { kind: 'error', sticky: true });
-  } finally {
-    confirming = null;
   }
+  confirming = null;
   await load({ quiet: true });
 }
 
