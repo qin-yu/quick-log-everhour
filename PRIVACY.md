@@ -1,6 +1,6 @@
 # Privacy policy
 
-This policy covers **Quick Time Log & Edit for Everhour on Trello**, the browser extension for Chrome and Firefox ("the extension"). Last updated: 25 November 2026.
+This policy covers **Quick Time Log & Edit for Everhour on Trello**, the browser extension for Chrome and Firefox ("the extension"). Last updated: 8 December 2026.
 
 ## Summary
 
@@ -18,14 +18,14 @@ To authorise each request to Everhour, the extension creates a short-lived sign-
 
 ## Where data goes
 
-- **To Everhour** (app.everhour.com). The extension reads your time entries, and saves the entries you log, edit, delete or undo. These are the same requests Everhour's own Power-Up sends.
+- **To Everhour** (app.everhour.com). The extension reads your time entries, and saves the entries you log, edit, delete, undo or confirm from Suggested Weekly Logs. These are the same requests Everhour's own Power-Up sends.
 - **To Trello**, through the Power-Up library that is already on the page. The extension reads card names, opens a card when you ask it to, and updates the card's Everhour time totals after a change, as Everhour does.
 
 Nothing is sent to the developer or to any other third party. Data is not sold, not used for advertising, and not used for anything other than the panel's features.
 
 ## What the extension stores
 
-It stores two settings in the browser's local extension storage on your computer: the week you last viewed and your weekly target in hours.
+It stores three settings in the browser's local extension storage on your computer: the week you last viewed, your weekly target in hours, and which of the panel's tabs you used last.
 
 Time entries and tokens stay in memory while the panel is open and are never written to disk. Uninstalling the extension removes the settings.
 

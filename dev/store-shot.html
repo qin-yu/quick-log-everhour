@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <title>Store screenshot</title>
-  <!-- Chrome Web Store screenshot: 640x400 CSS px, rendered at 2x = 1280x800 by dev/store-assets.sh. ?shot=1|2 -->
+  <!-- Chrome Web Store screenshot: 640x400 CSS px, rendered at 2x = 1280x800 by dev/store-assets.sh. ?shot=1|2|3 -->
   <style>
     :root { color-scheme: light; }
     html, body { margin: 0; }
@@ -33,7 +33,7 @@
     <p class="sub" id="sub"></p>
     <ul id="points"></ul>
   </div>
-  <div class="frame"><iframe id="panel" src="/src/sidepanel/index.html" title="Side panel"></iframe></div>
+  <div class="frame"><iframe id="panel" title="Side panel"></iframe></div>
   <script>
     const SHOTS = {
       1: {
@@ -46,8 +46,14 @@
         sub: 'Your latest entries come first. No filters, no date ranges.',
         points: ['Edit time, date or comment in place', 'Delete with a quick confirm', 'Undo any save or delete'],
       },
+      3: {
+        headline: 'Fill a week from the weeks before',
+        sub: 'Suggested Weekly Logs proposes each day from your recent weeks.',
+        points: ['Suggestions from the same weekday in recent weeks', 'Change, remove or add before anything is logged', 'Confirm a day or the whole week; one Undo takes it back'],
+      },
     };
-    const shot = new URLSearchParams(location.search).get('shot') === '2' ? 2 : 1;
+    const asked = Number(new URLSearchParams(location.search).get('shot'));
+    const shot = SHOTS[asked] ? asked : 1;
     const copy = SHOTS[shot];
     document.getElementById('headline').textContent = copy.headline;
     document.getElementById('sub').textContent = copy.sub;
@@ -69,15 +75,24 @@
       if (shot === 1) {
         d.getElementById('add-time').value = '1:30';
         d.getElementById('add-comment').value = 'code review';
+      } else if (shot === 3) {
+        const day = await until(() => d.querySelector('#pattern .chip.suggestion'));
+        w.scrollTo(0, day.closest('.pattern-days > li').getBoundingClientRect().top + w.scrollY - d.querySelector('.top').offsetHeight - 8);
       } else {
         const li = d.querySelectorAll('#recent li[data-id]')[1];
         li.querySelector('.meta').click();
         await until(() => d.getElementById('ed-dur'));
         d.getElementById('ed-dur').value = '3h 15m';
-        w.scrollTo(0, li.getBoundingClientRect().top + w.scrollY - 52);
+        // The list renders again once the editor opens, so find the open entry afresh after it settles, then keep
+        // the entry above it in view under the sticky tabs and week bar.
+        await new Promise((r) => setTimeout(r, 300));
+        const open = d.getElementById('ed-dur').closest('li');
+        w.scrollTo(0, open.previousElementSibling.getBoundingClientRect().top + w.scrollY - d.querySelector('.top').offsetHeight);
       }
       document.body.dataset.ready = '1';
     });
+    // The panel reopens on the tab it last showed; the mock reads that from ?view=.
+    frame.src = `/src/sidepanel/index.html${shot === 3 ? '?view=pattern' : ''}`;
   </script>
 </body>
 </html>

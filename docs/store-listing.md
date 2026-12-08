@@ -32,6 +32,11 @@ FIX MISTAKES IN SECONDS
 • Click an entry to change its time, date or comment, or delete it.
 • Undo and redo every log, save and delete, with one click or ⌘Z / ⇧⌘Z (Ctrl+Z / Ctrl+Y).
 
+SUGGESTED WEEKLY LOGS
+• A second tab fills in a week for you: each day suggests the cards and times you logged on the same weekday in recent weeks.
+• Change, remove or add suggestions, and comment on them, before anything is logged.
+• Confirm logs a day once it adds up to a full day (7 h of 35 h); Confirm All logs the whole week once it reaches your target. One Undo takes either back.
+
 HOW IT WORKS
 The extension uses the connection Trello already gives the Everhour Power-Up, and sends the same requests Everhour's own dialogs send. There is no API key, no extra sign-in and no server of its own.
 
@@ -54,7 +59,7 @@ Not affiliated with or endorsed by Everhour, Trello or Atlassian.
 | Field | File |
 |---|---|
 | Store icon (128×128) | `icons/icon-128.png` |
-| Screenshots (1280×800) | `store/screenshot-1.png`, `store/screenshot-2.png` |
+| Screenshots (1280×800) | `store/screenshot-1.png`, `store/screenshot-2.png`, `store/screenshot-3.png` |
 | Small promo tile (440×280) | `store/promo-small-440x280.png` |
 
 The screenshots use made-up data from `dev/mock-chrome.js`. Never use screenshots of the real board, because the listing is public. Regenerate them with `sh dev/store-assets.sh`.
@@ -66,7 +71,7 @@ The screenshots use made-up data from `dev/mock-chrome.js`. Never use screenshot
 **Permission justifications:**
 
 - `sidePanel`: Shows the extension's interface (your week and your latest time entries) in Chrome's side panel next to the Trello board.
-- `storage`: Remembers the week you were viewing and your weekly hours target between sessions, on this computer only.
+- `storage`: Remembers the week you were viewing, your weekly hours target and the tab you used last, between sessions, on this computer only.
 - Host permission `https://trello.com/*`: Lets the panel read the active tab's address to check whether it is a Trello board, so that it only talks to Everhour on Trello board pages.
 - Content scripts on `https://app.everhour.com/trello-powerup/*`: Everhour's Trello Power-Up runs inside Trello in app.everhour.com frames. The scripts run in those frames for two reasons. They read and save your time entries through the Power-Up's own connection. They also notice when Everhour saves time, so the panel can refresh.
 
@@ -136,6 +141,11 @@ FIX MISTAKES IN SECONDS
 • Click an entry to change its time, date or comment, or delete it.
 • Undo and redo every log, save and delete, with one click or ⌘Z / ⇧⌘Z (Ctrl+Z / Ctrl+Y).
 
+SUGGESTED WEEKLY LOGS
+• A second tab fills in a week for you: each day suggests the cards and times you logged on the same weekday in recent weeks.
+• Change, remove or add suggestions, and comment on them, before anything is logged.
+• Confirm logs a day once it adds up to a full day (7 h of 35 h); Confirm All logs the whole week once it reaches your target. One Undo takes either back.
+
 HOW IT WORKS
 The extension uses the connection Trello already gives the Everhour Power-Up, and sends the same requests Everhour's own dialogs send. There is no API key, no extra sign-in and no server of its own.
 
@@ -147,7 +157,7 @@ Not affiliated with or endorsed by Everhour, Trello or Atlassian.
 - **Support website:** <https://github.com/qin-yu/quick-log-everhour/issues>. **Homepage:** <https://github.com/qin-yu/quick-log-everhour>.
 - **License:** MIT.
 - **Privacy policy:** AMO takes the text itself rather than a URL. Paste the body of [PRIVACY.md](../PRIVACY.md).
-- **Screenshots:** `store/screenshot-1.png` and `store/screenshot-2.png`. The icon comes from the package.
+- **Screenshots:** `store/screenshot-1.png`, `store/screenshot-2.png` and `store/screenshot-3.png`. The icon comes from the package.
 
 ### Data collection
 
@@ -178,9 +188,9 @@ AMO validates the upload automatically, then signs and publishes it, usually wit
 ## Before each upload
 
 1. Bump `version` in `manifest.json`. Both stores reject a version they have already seen.
-2. Run the end-to-end check on the test board, in Chrome and in Firefox: log, edit, delete and Undo, with Everhour's badge and Edit time agreeing.
-3. If anything under `src/content/` changed, do a read-only check on the real board in both browsers.
+2. Run the end-to-end check on the test board in each browser whose store gets the upload: log, edit, delete and Undo, and Confirm and Confirm All in Suggested Weekly Logs, with Everhour's badge and Edit time agreeing. Firefox may trail Chrome while its listing has no users (see Release in `CLAUDE.md`).
+3. If anything under `src/content/` changed, do a read-only check on the real board in those browsers.
 4. Run `npm run package`. It builds `dist/quick-time-log-<version>-chrome.zip` and `dist/quick-time-log-<version>-firefox.zip`.
-5. Run `npx web-ext lint --source-dir dist/firefox`. It must report 0 errors. Two warnings are expected: the Android minimum version, and `sidePanel.setPanelBehavior`, which `src/background.js` calls only when `chrome.sidePanel` exists.
-6. Upload each zip to its store.
+5. For a Firefox upload, run `npx web-ext lint --source-dir dist/firefox`. It must report 0 errors. Two warnings are expected: the Android minimum version, and `sidePanel.setPanelBehavior`, which `src/background.js` calls only when `chrome.sidePanel` exists.
+6. Upload each zip to its store, or only the Chrome zip while Firefox trails.
 7. After the update reaches people, tell them to reload their Trello tab once. The panel says so too if they forget.

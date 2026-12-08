@@ -12,8 +12,11 @@ Not affiliated with or endorsed by Everhour, Trello or Atlassian.
 - **Always current.** When you add or change time in Everhour's own dialogs, the panel refreshes by itself.
 - **Log time.** Pick a card (recently used cards come first), a date, a duration and an optional comment, then press Enter. Durations can be written as `1.5`, `1:30`, `90m` or `1h 30m`. Clicking a cell in the week grid fills in that card and day for you.
 - **Latest entries.** Your entries on this board, newest first, so a typo you just made is at the top. Click an entry to change its time, date or comment. 🗑 deletes it after a confirm. After every log, save or delete, a bar at the bottom of the panel offers **Undo**, then **Redo**. ⌘Z and ⇧⌘Z (Ctrl+Z and Ctrl+Y on Windows) step back and forward through everything you did in the panel, as long as you aren't typing in a field. If an entry was changed in Everhour's own dialogs in the meantime, undo leaves it alone and says so.
+- **Suggested Weekly Logs.** A second tab opens on the week after your last full one and suggests each day's entries from the same weekday in recent weeks (three by default). Change, remove or add suggestions and comment on them; **Confirm** logs a day once it adds up to a full day, **Confirm All** the whole week once it reaches your target, and one Undo takes either back.
 
 ![Editing an entry](store/screenshot-2.png)
+
+![Suggested Weekly Logs](store/screenshot-3.png)
 
 ## Install
 
