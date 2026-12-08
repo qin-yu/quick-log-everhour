@@ -523,3 +523,24 @@ What changed in the original panel while Suggested Weekly Logs was added. Its fe
 
 - Firefox is not tested. Firefox releases may trail Chrome's while the AMO listing has no users (see Release in `CLAUDE.md`), so this waits for the next Firefox upload: Confirm, one Undo and Redo of a whole Confirm, Log & Edit, and how the tab looks in the narrower sidebar.
 - The two design choices in the review above.
+
+## 2026-12-08 — Release 0.2.0 prepared
+
+**Why.** Suggested Weekly Logs is merged and tested in Chrome, so it goes to the Chrome Web Store as 0.2.0, a minor version for a new feature. Firefox trails for now.
+
+**Changed.**
+
+- `manifest.json` is at 0.2.0.
+- The store listing, README and screenshots show the new tab. `store/screenshot-3.png` is new, from a third shot in `dev/store-shot.html`.
+- `PRIVACY.md` (updated 8 December 2026) and the `storage` justification name the third stored setting, the tab used last, and the policy lists Confirm among the writes.
+- The checklist in `docs/store-listing.md` follows the rule that Firefox may trail Chrome.
+
+**Found.**
+
+- The review above said `PRIVACY.md` needed no change. It did: the panel now remembers which tab was open, and the policy listed only two settings.
+- Screenshot 2 showed half a line of the entry above the editor under the new tab strip. The list renders again once the editor opens, so the script's reference to the entry went stale and its scroll threw; it now finds the open entry after that render.
+
+**Open.**
+
+- Upload `dist/quick-time-log-0.2.0-chrome.zip`, and update the description, screenshots and `storage` justification in the Chrome Web Store dashboard, then submit it for review.
+- Once it is live, tell the team to reload their Trello tab once, and turn off the unpacked copy in Chrome.

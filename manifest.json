@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Quick Time Log & Edit for Everhour on Trello",
   "short_name": "Quick Time Log",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "See your Everhour week on Trello in a side panel, and log, fix or delete entries without hunting through filters.",
   "minimum_chrome_version": "116",
   "icons": {
