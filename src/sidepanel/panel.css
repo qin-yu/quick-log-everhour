@@ -84,7 +84,7 @@ button.primary { background: var(--accent); border-color: var(--accent); color: 
 }
 .chip .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
 .chip-time {
-  width: 3.2em; padding: 0 3px; border: 1px solid var(--line); border-radius: 4px; background: var(--bg);
+  width: 4.6em; padding: 0 3px; border: 1px solid var(--line); border-radius: 4px; background: var(--bg);
   text-align: right; font-variant-numeric: tabular-nums;
 }
 .chip-time.invalid { border-color: var(--danger); color: var(--danger); }
@@ -231,5 +231,4 @@ form.edit .error { grid-column: 1 / -1; color: var(--danger); font-size: 12px; }
 .foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 10px; border-top: 1px solid var(--line); font-size: 12px; }
 .target input { width: 56px; padding: 2px 4px; border: 1px solid var(--line); border-radius: 4px; background: var(--bg); }
 /* "h" sits right against the time box, like "7.5h" elsewhere */
-.chip .unit { margin-left: -3px; }
 .chip.locked .chip-time { padding-right: 0; }

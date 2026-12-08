@@ -4,7 +4,7 @@ import {
 } from '../lib/time.js';
 import { cardChoices, editPatches, enteredAt, myRecords, normaliseRecord } from '../lib/everhour.js';
 import { History, makeGroup, makeStep } from '../lib/history.js';
-import { QUARTER_HOUR, suggestDay } from '../lib/pattern.js';
+import { suggestDay } from '../lib/pattern.js';
 
 const RECENT_PAGE = 15;
 const MAX_ENTRY = 24 * 3600;
@@ -230,11 +230,9 @@ const expandedChips = new Set(); // plan keys of suggestions whose comment field
 // Confirm needs a day or week to add up to its target. Compare to the minute: Everhour's timer logs seconds,
 // and a time typed here is whole minutes, so an exact match in seconds could never be reached.
 const fills = (sum, target) => Math.abs(sum - target) < 60;
-// A suggestion's time as its field shows it: decimal hours for quarter hours (1.25), h:mm otherwise (3:40).
-// parseDuration reads both, like the log form.
-const timeText = (seconds) => (seconds % QUARTER_HOUR
-  ? `${Math.floor(seconds / 3600)}:${String(Math.round((seconds % 3600) / 60)).padStart(2, '0')}`
-  : formatHours(seconds) || '0');
+// Every time in this tab reads like Everhour's own and the day totals: 2h 11m, 45m, 7h. A field shows its time
+// the same way, and parseDuration reads it back, as it does 1.5, 1:30 and 90m.
+const durationText = (seconds) => (seconds ? formatDuration(seconds) : '0h');
 
 // Open cards this member has ever logged time on, by name: the dropdown's choices.
 function myProjects() {
@@ -257,8 +255,8 @@ function patternModel(monday) {
     const suggestions = [...base, ...added]
       .filter((s) => !state.plan.get(planKey(d.date, s.cardId))?.removed)
       .map((s) => {
-        const text = state.plan.get(planKey(d.date, s.cardId))?.text ?? (formatHours(s.seconds) || '0');
-        const parsed = /^\s*0*(\.0*)?\s*h?\s*$/i.test(text) ? 0 : parseDuration(text); // '0' and '' are a valid 0h
+        const text = state.plan.get(planKey(d.date, s.cardId))?.text ?? durationText(s.seconds);
+        const parsed = /^\s*0*(\.0*)?\s*[hm]?\s*$/i.test(text) ? 0 : parseDuration(text); // '0', '0h', '0m' and '' are a valid 0h
         const valid = parsed !== null && parsed <= MAX_ENTRY;
         // Typed times count as typed, like the log form; only suggestDay's own times are in quarter hours.
         // Rounding typed times too would lock Confirm on any day already holding odd minutes.
@@ -290,10 +288,10 @@ function patternTotals(model) {
   // Same wording as Log & Edit's week line for what is really logged, then the suggestions beside it.
   const targetSeconds = state.target * 3600;
   const left = targetSeconds - model.logged;
-  $('p-logged').textContent = `${formatHours(model.logged) || '0'}h`;
+  $('p-logged').textContent = durationText(model.logged);
   $('p-of').textContent = `of ${state.target}h`;
   $('p-left').textContent = left > 0 ? `· ${formatDuration(left)} to go` : left < 0 ? `· ${formatDuration(-left)} over` : '· done';
-  $('p-suggested').textContent = `${formatHours(model.planned) || '0'}h`;
+  $('p-suggested').textContent = durationText(model.planned);
   // the meter shows logged time only, like Log & Edit's
   const pct = targetSeconds ? Math.min(100, (model.logged / targetSeconds) * 100) : 0;
   $('p-meter').className = `meter ${left === 0 ? 'full' : left < 0 ? 'over' : ''}`;
@@ -408,8 +406,8 @@ function renderPattern() {
   const chip = (d, s) => {
     const key = planKey(d.date, s.cardId);
     const input = h('input', {
-      class: `chip-time${s.valid ? '' : ' invalid'}`, value: s.text, inputmode: 'decimal', size: '4',
-      'aria-label': `Hours for ${cardName(s.cardId)} on ${shortDate(d.date)}`, title: 'Hours: 1.5, 1:30, 90m or 1h 30m',
+      class: `chip-time${s.valid ? '' : ' invalid'}`, value: s.text, size: '6',
+      'aria-label': `Hours for ${cardName(s.cardId)} on ${shortDate(d.date)}`, title: 'Time: 1h 30m, 1.5, 1:30 or 90m',
       'data-key': key,
       onInput: (e) => {
         setPlan(key, { added: s.added || undefined, text: e.target.value });
@@ -421,7 +419,7 @@ function renderPattern() {
       onChange: (e) => {
         const now = patternModel(monday).days.find((x) => x.date === d.date).suggestions.find((x) => x.cardId === s.cardId);
         if (!now?.valid) return;
-        e.target.value = timeText(now.planned);
+        e.target.value = durationText(now.planned);
         setPlan(key, { added: s.added || undefined, text: e.target.value });
       },
     });
@@ -439,7 +437,7 @@ function renderPattern() {
       onClick: (e) => { if (!e.target.closest('input, button')) toggle(); },
     },
     h('span', { class: 'name' }, cardName(s.cardId)),
-    input, h('span', { class: 'muted unit' }, 'h'),
+    input,
     // a chevron hints that the chip opens; once it holds a comment, the comment icon takes its place
     comment && !open
       ? h('span', { class: 'comment-icon', title: `Comment: ${comment}`, 'aria-label': `Comment: ${comment}` }, '💬')
@@ -477,7 +475,7 @@ function renderPattern() {
             title: it.comments.length ? it.comments.map((c) => `Comment: ${c}`).join('\n') : 'Logged in Everhour, no comment',
           },
             h('span', { class: 'name' }, cardName(it.cardId)),
-            h('span', { class: 'chip-time' }, `${formatHours(it.seconds)}h`),
+            h('span', { class: 'chip-time' }, durationText(it.seconds)),
             h('span', { class: 'lock', 'aria-label': 'Logged' }, '🔒'))),
           d.suggestions.map((s) => chip(d, s)),
           addChip(d)),
@@ -548,7 +546,7 @@ function addChip(d) {
     'aria-label': `Add a project to ${shortDate(d.date)}`,
     onChange: (e) => {
       const key = planKey(d.date, e.target.value);
-      state.plan.set(key, { added: true, text: '0' });
+      state.plan.set(key, { added: true, text: '0h' });
       renderPattern();
       const input = document.querySelector(`#pattern input[data-key="${CSS.escape(key)}"]`);
       input?.focus();
