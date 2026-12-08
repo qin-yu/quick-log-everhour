@@ -7,6 +7,7 @@
     { id: 'aaaaaaaaaaaaaaaaaaaaaaa2', name: 'Website redesign', closed: false, idList: 'l1', pos: 2 },
     { id: 'aaaaaaaaaaaaaaaaaaaaaaa3', name: 'Team admin', closed: false, idList: 'l2', pos: 1 },
     { id: 'aaaaaaaaaaaaaaaaaaaaaaa5', name: 'Training', closed: false, idList: 'l2', pos: 2 },
+    { id: 'aaaaaaaaaaaaaaaaaaaaaaa6', name: 'Leave', closed: false, idList: 'l2', pos: 4 },
     { id: 'aaaaaaaaaaaaaaaaaaaaaaa4', name: 'Old archived card', closed: true, idList: 'l2', pos: 3 },
   ].map((c) => ({ ...c, listName: lists[c.idList], listPos: c.idList === 'l1' ? 0 : 1 }));
   const [pipeline, website, admin, training, archived] = ['1', '2', '3', '5', '4'].map((n) => `aaaaaaaaaaaaaaaaaaaaaaa${n}`);
@@ -22,7 +23,20 @@
     id: nextId++, cardId, boardId: 'board1', memberId: me, date, time: Math.round(h * 3600), comment,
     createdAt: (at ?? new Date(`${date}T17:${String(5 + ((nextId * 7) % 50)).padStart(2, '0')}:00`)).toISOString(),
   });
+  const leave = 'aaaaaaaaaaaaaaaaaaaaaaa6';
+  // Full 35 h weeks from 18 to 4 weeks ago, then 3 weeks ago a short week with leave, which Suggested Weekly Logs opens on.
+  const history = [];
+  for (let w = 18; w >= 3; w--) {
+    for (let d = 0; d < 5; d++) {
+      const date = day(-7 * w + d);
+      if (w === 3 && d === 1) { history.push(rec(leave, date, 7)); continue; }
+      if (w === 3 && d === 3) continue;
+      if (w === 3 && d === 2) { history.push(rec(pipeline, date, 2.5, 'reprocess batch'), rec(admin, date, 1)); continue; }
+      history.push(rec(d % 2 ? website : pipeline, date, 5), rec(admin, date, 2));
+    }
+  }
   const records = [
+    ...history,
     rec(archived, day(-4), 1, 'old'),
     rec(pipeline, day(0), 3, 'nightly ingest job'), rec(admin, day(0), 1, 'weekly planning'),
     rec(website, day(1), 4.5, 'design review with Priya'), rec(training, day(1), 1.5, 'Python course, module 3'),
@@ -63,6 +77,7 @@
     },
     runtime: { onMessage: ev() },
     permissions: { contains: async () => !window.__mock.noAccess },
-    storage: { local: { get: async () => ({}), set: async () => {} } },
+    // ?view=pattern opens on that tab, as if it was the last one used.
+    storage: { local: { get: async () => { const view = new URLSearchParams(location.search).get('view'); return view ? { view } : {}; }, set: async () => {} } },
   };
 })();

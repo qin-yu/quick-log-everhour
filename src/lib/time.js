@@ -100,6 +100,51 @@ export function formatHours(seconds) {
 /** Newest-entered first. Everhour record ids grow monotonically with creation time. */
 export const sortRecent = (records) => [...records].sort((a, b) => Number(b.id) - Number(a.id));
 
+export const WEEKDAYS_LONG = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+
+/**
+ * Monday of the week after the latest week, up to and including this one, whose total reaches `targetSeconds`.
+ * Weeks after this one are ignored, so leave booked ahead doesn't skip a gap. When no week reaches the target,
+ * the week of the earliest record, or this week when there are none.
+ */
+export function weekAfterLastFull(records, { today, targetSeconds }) {
+  const thisWeek = weekStart(today);
+  const totals = new Map();
+  for (const r of records) {
+    const m = weekStart(r.date);
+    if (m <= thisWeek) totals.set(m, (totals.get(m) ?? 0) + r.seconds);
+  }
+  const full = [...totals].filter(([, s]) => s >= targetSeconds).map(([m]) => m).sort();
+  if (full.length) return addDays(full[full.length - 1], 7);
+  const weeks = [...totals.keys()].sort();
+  return weeks[0] ?? thisWeek;
+}
+
+/**
+ * What a week already holds, day by day: [{date, total, items: [{cardId, seconds, comments}]}] for Mon–Sun,
+ * one item per card per day, largest first. `comments` are that card's non-empty entry comments that day, in order, without repeats.
+ */
+export function weekByDay(records, monday) {
+  const days = weekDays(monday).map((date) => ({ date, total: 0, items: new Map() }));
+  const index = new Map(days.map((d, i) => [d.date, i]));
+  for (const r of records) {
+    const i = index.get(r.date);
+    if (i === undefined) continue;
+    const day = days[i];
+    day.total += r.seconds;
+    const item = day.items.get(r.cardId) ?? { seconds: 0, comments: [] };
+    item.seconds += r.seconds;
+    const comment = (r.comment ?? '').trim();
+    if (comment && !item.comments.includes(comment)) item.comments.push(comment);
+    day.items.set(r.cardId, item);
+  }
+  return days.map((d) => ({
+    date: d.date,
+    total: d.total,
+    items: [...d.items].map(([cardId, it]) => ({ cardId, seconds: it.seconds, comments: it.comments })).sort((a, b) => b.seconds - a.seconds),
+  }));
+}
+
 /**
  * Hours per card per weekday for one week.
  * records: [{date, seconds, cardId, cardName}]. Returns rows sorted by total, descending.

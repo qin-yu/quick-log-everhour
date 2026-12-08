@@ -402,3 +402,124 @@ Right after submission, AMO's public API still returned 401 for the slug, becaus
 **Open.**
 
 - A pull request from a fork is still untested.
+
+## 2026-12-07 — Suggested Weekly Logs
+
+The panel now has two tabs: **Log & Edit**, which is the panel as it was (its changes are in the next entry), and the new **Suggested Weekly Logs**. Suggested Weekly Logs opens on the first week that isn't full, shows what each day already holds, suggests the rest from the same weekday in earlier weeks, and logs the suggestions a day or a week at a time. It exists because most weeks repeat the last few: filling a gap week used to mean logging the same cards and times again one entry at a time.
+
+**Tabs.**
+
+- A tab strip sits above the week bar, in one sticky `.top` block. Each tab has its own week bar; a bar with `data-view` shows only on its tab. The undo toast and the status line are outside the tabs and show on either.
+- The last tab used is saved as `view` in `chrome.storage.local` and reopened next time. Left and right arrow keys move between tabs.
+- The tab names are long for a narrow sidebar, so they wrap onto two lines instead of being cut off.
+- The tab strip has 4px of top padding, so the tabs sit close to the top of the panel.
+
+**Which week.**
+
+- Its week bar is a copy of the one in Log & Edit: ‹ `5–11 Oct · W41` ›, **First gap** and ⟳ reload.
+- It opens on the week after the latest week, up to and including this one, whose total reaches the target (`weekAfterLastFull` in `time.js`). Weeks after this one are ignored, so leave booked ahead doesn't hide a gap. With no full week at all it opens on the week of the earliest record, or this week with none.
+- Until the user moves with ‹ ›, it follows that week as time is logged. First gap goes back to following it.
+- The target is Log & Edit's footer setting (35h). A full day is a fifth of it (7h).
+
+**The week's head.**
+
+- **Pull from last [3] weeks [⟳]** sets how many weeks back suggestions look, 1–100. The field has its own ▴▾, because Firefox's native spin arrows can't be spaced from the number. The ⟳ turns blue while the field differs from the number in use; pressing it (or Enter) clamps the number and rebuilds the shown week's suggestions, dropping that week's edited times, added cards and comments. The panel always opens at 3.
+- One line of totals: logged time on the left in exactly Log & Edit's wording and style (`15h of 35h · 20h to go`, or `· done` / `· 2h over`), and suggested time on the right in the same big style (`25h suggested`). It wraps onto a second line only when the sidebar is too narrow.
+- Under it, the meter shows logged time only, like Log & Edit's.
+
+**Each day.** Monday to Friday, plus Saturday or Sunday only when they hold something. The weekday and date use the same small grey semi-bold as Log & Edit's table headings, with the day's total (logged plus suggested) on the right. Under them, a row of cards:
+
+- **Logged** time: solid grey locked cards, one per card per day (`weekByDay`), with name, hours (`7h`) and 🔒. They can't be changed here. Hovering shows the entries' comments, one "Comment: …" line each (a card can stand for several entries that day; repeats are shown once), or "Logged in Everhour, no comment".
+- **Suggestions**: dashed blue cards with the card name, an editable time with its "h" and ✕ to remove. A closed card shows ▾ to hint that it opens, or 💬 instead when it has a comment, whose tooltip reads "Comment: …". Clicking the card (not its time or ✕) opens it onto its own row with a comment field; clicking again, or Enter / Escape in the field, closes it.
+- **+ Add project…**: a dropdown, the same size as the cards, of the open cards the member has ever logged time on, by name, minus any already on the day as a logged or suggested card. Picking one adds it as a suggestion at 0h with the caret in its time. Removing it, or any suggestion, puts it back in the dropdown.
+- **Confirm**, centred under the cards.
+- A day that already holds a full day gets no suggestions, no dropdown and no Confirm: only its locked cards.
+
+Under all the days, a centred **Confirm All** for the whole week.
+
+**Suggestions** come from `suggestDay` in the new `src/lib/pattern.js`.
+
+- It looks at the same weekday in the weeks before the day: the three Tuesdays before a Tuesday, by default. Every card logged on any of those days is suggested, even if it appeared on only one.
+- The time is the median of that card's daily total over the days it appeared on (days it didn't appear on don't count as zero), rounded to the quarter hour. The median is always a time that was really logged: with an even count, whichever of the middle two occurs more often wins, then the larger. A plain median would average the middle two, so 7h and 3h would suggest 5h, a time never logged.
+- Cards already logged on the day aren't suggested again, so a half-filled day only gets what is missing. Archived cards are never suggested, since Everhour can't take time on them.
+
+**Editing.**
+
+- Suggestion times take the same formats as the log form (`1.5`, `1:30`, `90m`) and go in quarter hours: a typed time counts rounded to the nearest 0.25h (halves up), and is rewritten to that when the field loses focus. An unreadable time turns red and counts as 0; `0` or empty is a valid 0h.
+- Day totals, the suggested total and the buttons update as times are typed.
+- Edits, removals, added cards and comments live in `state.plan`, keyed `date|cardId`; `setPlan` merges into an entry so a time edit keeps its comment and the other way round. They survive the automatic reloads and moving between weeks, and are dropped when the panel closes or the board changes. A reload while a field has focus waits until focus leaves it, so the caret isn't lost.
+
+**Confirm and Confirm All** are a new write path.
+
+- A day's **Confirm** stays grey and locked until that day's logged plus suggested time is exactly a full day, with at least one suggestion above 0h and every time readable.
+- The week's **Confirm All** stays locked until the whole week's logged plus suggested time is exactly the target (35h), with at least one suggestion above 0h and every time readable. Single days needn't be full days for it.
+- While locked, their tooltips give the current total.
+- Pressing either logs each suggestion above 0h it covers, one after another, through the same `addTime` request as the Log form, with the card's comment (trimmed) (`logSuggestions`). Each entry is its own undo step. The plan for those days is then cleared and the panel reloads, so the entries show as locked cards and full days lose their suggestions.
+- If a write fails, it stops there and says how many went through. Those stay logged; the rest stay as suggestions.
+- `CLAUDE.md` lists Confirm and Confirm All among the user actions allowed to write.
+
+**Tests and dev.**
+
+- `tests/time.test.js` covers `weekAfterLastFull` and `weekByDay` (including its comments). The new `tests/pattern.test.js` covers `median`, `roundQuarter` and `suggestDay`.
+- `dev/mock-chrome.js` has a made-up Leave card, full weeks from 18 to 4 weeks back and a short week with leave 3 weeks back for Suggested Weekly Logs to open on, and `?view=pattern` to open on that tab.
+
+**Open.**
+
+- It has been looked at in Firefox as it was built, but not in Chrome or on the mock page.
+- Confirm and Confirm All write: check them on the test board in both browsers before they go near the real board, and check that Everhour's Edit time shows the new entries with their comments.
+- `docs/store-listing.md`, `PRIVACY.md` and the README don't mention Suggested Weekly Logs yet, and the store screenshots in `store/` predate the tabs. Update them, and regenerate the screenshots with `sh dev/store-assets.sh`, before the release that ships it.
+
+## 2026-12-07 — Log & Edit changes
+
+What changed in the original panel while Suggested Weekly Logs was added. Its features and behaviour are otherwise as before.
+
+- **It is now a tab.** Everything the panel did is the **Log & Edit** tab, opened by default the first time. Its week bar sits under the tab strip and shows only on its tab. The status line ("Loading from Everhour…", errors) moved above the tabs so it shows on either.
+- **Undo shortcuts only on its tab.** Ctrl+Z / Ctrl+Y (⌘Z / ⇧⌘Z) undo and redo only while Log & Edit is showing, so a view that isn't visible can't be changed by a key press. Undo and Redo in the toast still work on either tab, and cover entries logged from Suggested Weekly Logs too.
+- **Hours without a space.** The week line read `32 h of 35 h · 3h to go`, mixing two styles. It is now `32h of 35h · 3h to go`, matching how durations are written everywhere else in the panel. The footer's "Target [35] h/week" is a label after a field and is unchanged.
+- **Long card names in a narrow sidebar.** In Firefox, long card names in the week table ran over the day columns. The name is a `<button>` with `display: block`, which Firefox sizes to its text instead of to the cell, so `text-overflow: ellipsis` never applied. It now has `width: 100%`, and the cell clips as a backstop, so long names end in "…"; the full name is in the tooltip.
+- **Shared target.** The footer's weekly target now also sets the target and full day (a fifth of it) in Suggested Weekly Logs.
+
+## 2026-12-07 — Review of Suggested Weekly Logs
+
+**Why.** The user reviewed pull request #1 locally with Claude before merging and had every problem worth fixing fixed. The fixes sit on top of the pull request, after a merge of `main` that keeps both sides of this file, one commit per fix.
+
+**Changed.**
+
+- **Confirm could lock for good.** Typed times were rounded to the quarter hour, and Confirm wanted the day or week to match its target to the second. A day already holding odd minutes, from Everhour's timer or `1:20` typed in the log form, could never reach 7h: with 3h 50m logged, `3:10` counted as 3h 15m. Typed times now count as typed, like the log form; only `suggestDay`'s own times stay in quarter hours; the target is matched to the minute.
+- **Confirm reads Everhour again first.** It wrote what the panel had last loaded, so time logged meanwhile in another tab or in Everhour's own UI would be logged twice. It now reloads, and writes only if the same entries still bring the day or week to its target; otherwise it writes nothing and says so. `load()` now says whether it read Everhour.
+- **One Undo per Confirm.** Each entry was its own undo step, so a mistaken Confirm All meant pressing Undo once per entry. `src/lib/history.js` now has groups: one Confirm pushes one group, which undoes newest first and redoes in order. A part that fails stays for another try, or is dropped if the record changed elsewhere, while the other parts still move. Tests cover both.
+- **One reload per Confirm.** Every write makes the hook report `time-changed`, and the 400 ms debounce is shorter than a write, so a Confirm All fetched the board's whole time history about once per entry. While Confirm or Undo writes, `time-changed` is ignored; both reload when they finish.
+- "First gap" is now "To fill": it goes to the week after the last full week, which skips any older gap, so it was not the first gap. The section's label and a stale comment were fixed too.
+- `REVIEW.md` counts Confirm and Confirm All among the writes a user action may make, and flags one that writes without reading Everhour again.
+
+**Found.**
+
+- On the mock page in Chrome: a day with 3h 50m logged (20 minutes of it from a "timer") reached exactly 7h with `3:10` typed, and Confirm unlocked; Confirm read Everhour, then wrote 3h 10m. With 1h logged behind the panel's back, Confirm All read Everhour, wrote nothing and said why. Confirming a day of two entries and pressing Undo once set both back to 0, newest first; Redo replayed them in order. 37 unit tests pass.
+- `PRIVACY.md` needs no change: the tab reads the same records and writes with the same request as the log form. The store listing and screenshots should show the tab at release, as the pull request's own Open list says.
+- Left to the user, as design choices: suggestions include every card from any of the weeks at its median, so a one-off day such as Leave comes back at a full 7h (on the mock, a Tuesday was offered 14h). Confirm All needs the week to match the target exactly, so a week with overtime or an unlogged bank holiday can only be confirmed day by day.
+
+**Open.**
+
+- The reload change can't be seen on the mock page, which sends no `time-changed`. Check it, and Confirm, Confirm All and Undo, end to end on the test board in both browsers before a release.
+
+## 2026-12-08 — Suggested Weekly Logs tested in Chrome
+
+**Why.** Every write path is tested on the test board before it reaches the real board. The user loaded the branch unpacked in Chrome and tested it there.
+
+**Changed.**
+
+- **One way to write times.** Testing showed that the tab wrote logged time as decimal hours (`2.18h` for 2h 11m), a typed time as `4:49` with an "h" after the field, and day totals as `3h 50m`, so adding up a day meant converting. Every time in the tab, the top totals included, now reads like Everhour's own: `2h 11m`, `45m`, `7h`. A field still takes `1.5`, `1:30` and `90m`, and shows them as `1h 30m` once left. Log & Edit's week table keeps decimal hours, which fit its narrow cells.
+
+**Found.**
+
+- Confirm on one day: the entries and their comments appear in Everhour's Edit time, the card totals update, and the panel shows the entries as locked.
+- Confirm All: the Network panel shows two `GET /api/trello/time`, one before writing and one after, not one per entry.
+- Time logged from a second window just before Confirm: nothing is logged, and the panel says why.
+- One Undo takes back a whole Confirm in Everhour, and Redo puts it back.
+- Log & Edit still logs, edits, deletes, undoes and redoes.
+- Chrome's Errors page lists `'background.scripts' requires manifest version of 2 or lower` and `Unrecognized manifest key 'sidebar_action'`. They are warnings about the Firefox keys in the shared manifest, the same on `main`, and `scripts/manifest.js` strips both from the Chrome zip.
+
+**Open.**
+
+- Firefox is not tested. Firefox releases may trail Chrome's while the AMO listing has no users (see Release in `CLAUDE.md`), so this waits for the next Firefox upload: Confirm, one Undo and Redo of a whole Confirm, Log & Edit, and how the tab looks in the narrower sidebar.
+- The two design choices in the review above.

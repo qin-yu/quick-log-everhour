@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   addDays, formatDuration, formatHours, isoWeek, parseDuration, parseYMD, shortDate,
-  sortRecent, todayYMD, weekDays, weekLabel, weekMatrix, weekStart,
+  sortRecent, todayYMD, weekAfterLastFull, weekByDay, weekDays, weekLabel, weekMatrix, weekStart,
 } from '../src/lib/time.js';
 
 test('parseYMD rejects malformed and impossible dates', () => {
@@ -103,4 +103,40 @@ test('weekMatrix groups by card and weekday and ignores other weeks', () => {
   assert.deepEqual(m.rows.map((r) => r.cardName), ['Admin', 'Pipeline']);
   assert.deepEqual(m.rows[1].perDay, [5400, 0, 0, 0, 0, 0, 0]);
   assert.deepEqual(m.dayTotals, [5400, 7200, 0, 0, 0, 0, 3600]);
+});
+
+test('weekAfterLastFull is the week after the latest full week up to this one', () => {
+  const H = 3600;
+  const full = (monday) => [0, 1, 2, 3, 4].map((i) => ({ date: addDays(monday, i), seconds: 7 * H, cardId: 'a' }));
+  const opts = { today: '2026-12-06', targetSeconds: 35 * H }; // Sunday of the week of Mon 30 Nov
+  // full in Sep, then a short week, then full again in Oct: the gap before the later full week doesn't count
+  const recs = [...full('2026-09-07'), { date: '2026-09-14', seconds: 20 * H }, ...full('2026-10-05')];
+  assert.equal(weekAfterLastFull(recs, opts), '2026-10-12');
+  // weekend time counts toward the week
+  assert.equal(weekAfterLastFull([...recs, { date: '2026-10-17', seconds: 15 * H }, { date: '2026-10-12', seconds: 20 * H }], opts), '2026-10-19');
+  // a full week after this one (leave booked ahead) is ignored
+  assert.equal(weekAfterLastFull([...recs, ...full('2026-12-14')], opts), '2026-10-12');
+  // this week full: the next week
+  assert.equal(weekAfterLastFull([...recs, ...full('2026-11-30')], opts), '2026-12-07');
+  // nothing full: the week of the earliest record, or this week with none
+  assert.equal(weekAfterLastFull([{ date: '2026-10-21', seconds: H }, { date: '2026-11-03', seconds: H }], opts), '2026-10-19');
+  assert.equal(weekAfterLastFull([], opts), '2026-11-30');
+});
+
+test('weekByDay sums per card per day, largest first', () => {
+  const days = weekByDay([
+    { date: '2026-09-07', seconds: 3600, cardId: 'a', comment: 'standup' },
+    { date: '2026-09-07', seconds: 7200, cardId: 'b' },
+    { date: '2026-09-07', seconds: 1800, cardId: 'a', comment: ' review ' },
+    { date: '2026-09-07', seconds: 900, cardId: 'a', comment: 'standup' }, // repeat comment kept once
+    { date: '2026-09-08', seconds: 25200, cardId: 'leave' },
+    { date: '2026-09-14', seconds: 3600, cardId: 'a' }, // next week
+  ], '2026-09-07');
+  assert.equal(days.length, 7);
+  assert.deepEqual(days[0], {
+    date: '2026-09-07', total: 13500,
+    items: [{ cardId: 'b', seconds: 7200, comments: [] }, { cardId: 'a', seconds: 6300, comments: ['standup', 'review'] }],
+  });
+  assert.deepEqual(days[1].items, [{ cardId: 'leave', seconds: 25200, comments: [] }]);
+  assert.equal(days[6].total, 0);
 });
