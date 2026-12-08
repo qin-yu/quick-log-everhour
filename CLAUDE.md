@@ -64,9 +64,9 @@ Everhour's endpoint details are in [docs/everhour-api.md](docs/everhour-api.md).
 ## Release
 
 - Distributed through the Chrome Web Store as **Public**: anyone can find and install it. Strangers will use it too, so an Everhour change that breaks it shows up as store reviews and GitHub issues, not just team messages.
-- Firefox: submitted to addons.mozilla.org as listed on 2026-11-26, slug `quick-time-log-everhour-trello`, waiting for signing and publication. The gecko ID `quick-log-everhour@qin-yu.github.io` must never change once uploaded.
+- Firefox: submitted to addons.mozilla.org as listed on 2026-11-26, slug `quick-time-log-everhour-trello`, waiting for signing and publication. The gecko ID `quick-log-everhour@qin-yu.github.io` must never change once uploaded. It has no users yet, so Firefox releases may trail Chrome's (decided 2026-12-08): a release can go to the Chrome Web Store alone, and Firefox catches up with the current version once its listing has users.
 - Bump `version` in `manifest.json`, then run `npm run package`. It runs the unit tests, then for each browser writes that browser's manifest (checking that every file it references exists) and `dist/quick-time-log-<version>-<chrome|firefox>.zip` containing only `manifest.json`, `icons/*.png` and `src/`. Upload each zip to its store. `npx web-ext lint --source-dir dist/firefox` must report 0 errors.
-- Before uploading, run the end-to-end check on the test board in both browsers, and after any change to the hook, a read-only check on the real board in both.
+- Before uploading a browser's zip, run the end-to-end check on the test board in that browser, and after any change to the hook, a read-only check on the real board in that browser too.
 - [docs/store-listing.md](docs/store-listing.md) has the text for every field in both stores' dashboards: description, permission justifications and data-use answers. Keep it in step with what the code does, and keep [PRIVACY.md](PRIVACY.md) in step too.
 - Store images live in `store/` and are regenerated with `sh dev/store-assets.sh`. It runs headless Chrome over `dev/store-shot.html` at 2x for the 1280×800 screenshots and `rsvg-convert` for the promo tile. The mock data in `dev/mock-chrome.js` must stay made-up, never real card names, because the listing is public to anyone with the link.
 

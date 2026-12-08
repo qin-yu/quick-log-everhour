@@ -478,3 +478,48 @@ What changed in the original panel while Suggested Weekly Logs was added. Its fe
 - **Hours without a space.** The week line read `32 h of 35 h · 3h to go`, mixing two styles. It is now `32h of 35h · 3h to go`, matching how durations are written everywhere else in the panel. The footer's "Target [35] h/week" is a label after a field and is unchanged.
 - **Long card names in a narrow sidebar.** In Firefox, long card names in the week table ran over the day columns. The name is a `<button>` with `display: block`, which Firefox sizes to its text instead of to the cell, so `text-overflow: ellipsis` never applied. It now has `width: 100%`, and the cell clips as a backstop, so long names end in "…"; the full name is in the tooltip.
 - **Shared target.** The footer's weekly target now also sets the target and full day (a fifth of it) in Suggested Weekly Logs.
+
+## 2026-12-07 — Review of Suggested Weekly Logs
+
+**Why.** The user reviewed pull request #1 locally with Claude before merging and had every problem worth fixing fixed. The fixes sit on top of the pull request, after a merge of `main` that keeps both sides of this file, one commit per fix.
+
+**Changed.**
+
+- **Confirm could lock for good.** Typed times were rounded to the quarter hour, and Confirm wanted the day or week to match its target to the second. A day already holding odd minutes, from Everhour's timer or `1:20` typed in the log form, could never reach 7h: with 3h 50m logged, `3:10` counted as 3h 15m. Typed times now count as typed, like the log form; only `suggestDay`'s own times stay in quarter hours; the target is matched to the minute.
+- **Confirm reads Everhour again first.** It wrote what the panel had last loaded, so time logged meanwhile in another tab or in Everhour's own UI would be logged twice. It now reloads, and writes only if the same entries still bring the day or week to its target; otherwise it writes nothing and says so. `load()` now says whether it read Everhour.
+- **One Undo per Confirm.** Each entry was its own undo step, so a mistaken Confirm All meant pressing Undo once per entry. `src/lib/history.js` now has groups: one Confirm pushes one group, which undoes newest first and redoes in order. A part that fails stays for another try, or is dropped if the record changed elsewhere, while the other parts still move. Tests cover both.
+- **One reload per Confirm.** Every write makes the hook report `time-changed`, and the 400 ms debounce is shorter than a write, so a Confirm All fetched the board's whole time history about once per entry. While Confirm or Undo writes, `time-changed` is ignored; both reload when they finish.
+- "First gap" is now "To fill": it goes to the week after the last full week, which skips any older gap, so it was not the first gap. The section's label and a stale comment were fixed too.
+- `REVIEW.md` counts Confirm and Confirm All among the writes a user action may make, and flags one that writes without reading Everhour again.
+
+**Found.**
+
+- On the mock page in Chrome: a day with 3h 50m logged (20 minutes of it from a "timer") reached exactly 7h with `3:10` typed, and Confirm unlocked; Confirm read Everhour, then wrote 3h 10m. With 1h logged behind the panel's back, Confirm All read Everhour, wrote nothing and said why. Confirming a day of two entries and pressing Undo once set both back to 0, newest first; Redo replayed them in order. 37 unit tests pass.
+- `PRIVACY.md` needs no change: the tab reads the same records and writes with the same request as the log form. The store listing and screenshots should show the tab at release, as the pull request's own Open list says.
+- Left to the user, as design choices: suggestions include every card from any of the weeks at its median, so a one-off day such as Leave comes back at a full 7h (on the mock, a Tuesday was offered 14h). Confirm All needs the week to match the target exactly, so a week with overtime or an unlogged bank holiday can only be confirmed day by day.
+
+**Open.**
+
+- The reload change can't be seen on the mock page, which sends no `time-changed`. Check it, and Confirm, Confirm All and Undo, end to end on the test board in both browsers before a release.
+
+## 2026-12-08 — Suggested Weekly Logs tested in Chrome
+
+**Why.** Every write path is tested on the test board before it reaches the real board. The user loaded the branch unpacked in Chrome and tested it there.
+
+**Changed.**
+
+- **One way to write times.** Testing showed that the tab wrote logged time as decimal hours (`2.18h` for 2h 11m), a typed time as `4:49` with an "h" after the field, and day totals as `3h 50m`, so adding up a day meant converting. Every time in the tab, the top totals included, now reads like Everhour's own: `2h 11m`, `45m`, `7h`. A field still takes `1.5`, `1:30` and `90m`, and shows them as `1h 30m` once left. Log & Edit's week table keeps decimal hours, which fit its narrow cells.
+
+**Found.**
+
+- Confirm on one day: the entries and their comments appear in Everhour's Edit time, the card totals update, and the panel shows the entries as locked.
+- Confirm All: the Network panel shows two `GET /api/trello/time`, one before writing and one after, not one per entry.
+- Time logged from a second window just before Confirm: nothing is logged, and the panel says why.
+- One Undo takes back a whole Confirm in Everhour, and Redo puts it back.
+- Log & Edit still logs, edits, deletes, undoes and redoes.
+- Chrome's Errors page lists `'background.scripts' requires manifest version of 2 or lower` and `Unrecognized manifest key 'sidebar_action'`. They are warnings about the Firefox keys in the shared manifest, the same on `main`, and `scripts/manifest.js` strips both from the Chrome zip.
+
+**Open.**
+
+- Firefox is not tested. Firefox releases may trail Chrome's while the AMO listing has no users (see Release in `CLAUDE.md`), so this waits for the next Firefox upload: Confirm, one Undo and Redo of a whole Confirm, Log & Edit, and how the tab looks in the narrower sidebar.
+- The two design choices in the review above.
